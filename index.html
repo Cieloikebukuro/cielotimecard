@@ -135,6 +135,10 @@
   .toggle-leave{padding:5px 10px;font-size:11px;font-weight:600;border-radius:6px;cursor:pointer;border:0.5px solid;}
   .toggle-leave.on{background:#FAEEDA;color:#633806;border-color:#FAC775;}
   .toggle-leave.off{background:#EAF3DE;color:#3B6D11;border-color:#C0DD97;}
+  .status-select{padding:5px 8px;font-size:11px;font-weight:600;border-radius:6px;cursor:pointer;border:0.5px solid #C0DD97;background:#EAF3DE;color:#3B6D11;}
+  .status-select.st-leave{background:#FAEEDA;color:#633806;border-color:#FAC775;}
+  .status-select.st-retired{background:#EEEEEE;color:#555;border-color:#cccccc;}
+  .status-select.st-debut{background:#EEEDFE;color:#534AB7;border-color:#AFA9EC;}
   .pin-reset-btn{padding:5px 10px;font-size:11px;font-weight:600;background:#eee;color:#888;border:0.5px solid #ddd;border-radius:6px;cursor:pointer;}
   .pin-reset-btn:hover{border-color:#378ADD;color:#185FA5;}
   .att-tabs{display:flex;gap:4px;margin-bottom:1.25rem;overflow-x:auto;}
@@ -440,6 +444,7 @@
       <span id="sb-status-text">Supabase 未接続（データはブラウザ内のみ保存）</span>
     </div>
     <div class="sec-label" style="margin-bottom:10px;">スタッフ管理</div>
+    <div style="font-size:11px;color:#888;line-height:1.7;margin-bottom:8px;">「退職」「デビュー」にすると、この設定画面以外（ログイン・勤怠・給与・希望休・Excel出力など）には表示されません。「休職中」はログイン画面に灰色で残ります。</div>
     <div class="card" id="cfg-staff-list"></div>
     <div id="cfg-add-staff"></div>
     <div id="pin-reset-area"></div>
@@ -777,7 +782,7 @@ async function loadFromSupabase(){
   try{
     const staffData=await sbFetch('tc_staff?select=*&order=created_at');
     staff=staffData.map(s=>({
-      id:s.id, name:s.name, pin:s.pin, leave:s.leave||false,
+      id:s.id, name:s.name, pin:s.pin, leave:s.leave||false, status:s.leave?'leave':'active',
       isHourly:s.is_hourly||false, hourlyWage:s.hourly_wage||1200,
       defaultStart:s.default_start||'10:00', defaultEnd:s.default_end||'19:30',
       transport:s.transport||0
@@ -798,6 +803,9 @@ async function loadFromSupabase(){
       const settings=await sbFetch('tc_settings?select=*');
       settings.forEach(s=>{
         if(s.key==='owner_pw') ownerPw=s.value;
+        if(s.key==='staff_status'){
+          try{applyStaffStatusMap(JSON.parse(s.value));}catch(e){}
+        }
         if(s.key==='wish_settings'){
           try{Object.assign(wishSettings,JSON.parse(s.value));}catch(e){}
         }
@@ -892,7 +900,7 @@ async function saveInitialData(){
 // =============================================
 function renderTop(){
   const g=document.getElementById('top-staff-grid'); g.innerHTML='';
-  staff.forEach(s=>{
+  staff.filter(s=>!isHiddenStaff(s)).forEach(s=>{
     const div=document.createElement('div');
     div.className='staff-card'+(s.leave?' leave':'');
     const r=getR(s.id);
@@ -1312,7 +1320,7 @@ async function applyNewyear(){
   const y=parseInt(document.getElementById('ny-start-year').value)||2025;
   const ds=parseInt(document.getElementById('ny-dec-start').value)||31;
   const je=parseInt(document.getElementById('ny-jan-end').value)||4;
-  for(const s of staff){
+  for(const s of staff.filter(x=>!isHiddenStaff(x))){
     const r=getR(s.id);
     for(let d=ds;d<=31;d++){const k=y+'-12-'+String(d).padStart(2,'0');const data={type:'newyear',start:'',end:'',reason:'',break:60,confirmed:false};r[k]=data;await sbSaveRecord(s.id,k,data);}
     for(let d=1;d<=je;d++){const k=(y+1)+'-01-'+String(d).padStart(2,'0');const data={type:'newyear',start:'',end:'',reason:'',break:60,confirmed:false};r[k]=data;await sbSaveRecord(s.id,k,data);}
@@ -1677,7 +1685,9 @@ function renderAtt(){
     b.onclick=()=>{S.attStaff=s.id;S.attEditDay=null;document.getElementById('att-edit-area').innerHTML='';document.getElementById('bulk-att-area').innerHTML='';bulkState={store:null,selectedDates:new Set(),mode:'my',staffId:null};renderAtt();};
     tabs.appendChild(b);
   });
-  const s=staff.find(x=>x.id===S.attStaff); if(!s)return;
+  const curAtt=staff.find(x=>x.id===S.attStaff);
+  if(curAtt&&isHiddenStaff(curAtt)){const vis=staff.filter(x=>!x.leave);if(vis.length)S.attStaff=vis[0].id;}
+  const s=staff.find(x=>x.id===S.attStaff); if(!s||isHiddenStaff(s))return;
   const r=getR(s.id);
   const entries=Object.entries(r).filter(([k])=>k.startsWith(mk));
   const work=entries.filter(([k,v])=>v.type&&!NON_WORK.includes(v.type));
@@ -2578,7 +2588,12 @@ function renderCfg(){
           <input type="number" value="${s.transport||0}" style="width:90px;padding:4px 8px;font-size:12px;font-family:'DM Mono',monospace;border:0.5px solid #ccc;border-radius:6px;background:#eee;color:#1a1a1a;text-align:right;"
             onchange="staff[${i}].transport=parseInt(this.value)||0;sbSaveStaff(staff[${i}]);" />
           <span style="font-size:11px;color:#888;">円/月</span>
-          <button class="toggle-leave ${s.leave?'on':'off'}" onclick="toggleLeave(${i});">${s.leave?'休職中':'在職中'}</button>
+          <select class="status-select st-${staffStatusOf(s)}" onchange="setStaffStatus(${i},this.value)" aria-label="${s.name}の状態">
+            <option value="active"${staffStatusOf(s)==='active'?' selected':''}>在職中</option>
+            <option value="leave"${staffStatusOf(s)==='leave'?' selected':''}>休職中</option>
+            <option value="retired"${staffStatusOf(s)==='retired'?' selected':''}>退職</option>
+            <option value="debut"${staffStatusOf(s)==='debut'?' selected':''}>デビュー</option>
+          </select>
           <button class="pin-reset-btn" onclick="showPinReset(${i})">PIN変更</button>
         </div>
         <div id="pin-reset-${i}" style="display:none;margin-top:8px;">
@@ -2683,7 +2698,7 @@ async function addStaffLocal(){
   if(!name){msg.style.color='#E24B4A';msg.textContent='名前を入力してください';return;}
   if(pin.length!==4){msg.style.color='#E24B4A';msg.textContent='PINは4桁で入力してください';return;}
   const isHourly=newStaffType==='hourly';
-  const newS={id:'s'+Date.now(),name,pin,leave:false,isHourly,hourlyWage:parseInt(document.getElementById('add-wage')?.value)||1200,defaultStart:'10:00',defaultEnd:'19:30',transport:0};
+  const newS={id:'s'+Date.now(),name,pin,leave:false,status:'active',isHourly,hourlyWage:parseInt(document.getElementById('add-wage')?.value)||1200,defaultStart:'10:00',defaultEnd:'19:30',transport:0};
   const newSalary=parseInt(document.getElementById('add-salary')?.value)||210000;
   staff.push(newS); salary[newS.id]=newSalary;
   msg.style.color='#1D9E75';msg.textContent=`✓ ${name}を追加しました`;
@@ -2696,9 +2711,28 @@ async function addStaffLocal(){
   setTimeout(()=>renderCfg(),1000);
 }
 
-function toggleLeave(idx){
-  staff[idx].leave=!staff[idx].leave;
-  sbSaveStaff(staff[idx]);renderCfg();
+function staffStatusOf(s){return s.status||(s.leave?'leave':'active');}
+function isHiddenStaff(s){return s.status==='retired'||s.status==='debut';}
+function applyStaffStatusMap(map){
+  if(!map)return;
+  staff.forEach(s=>{
+    const st=map[s.id];
+    if(s.leave&&(st==='retired'||st==='debut'))s.status=st;
+  });
+}
+async function sbSaveStaffStatusMap(){
+  if(!sbConnected)return;
+  const map={};
+  staff.forEach(s=>{if(isHiddenStaff(s))map[s.id]=s.status;});
+  await sbFetch('tc_settings',{method:'POST',headers:{'Prefer':'resolution=merge-duplicates'},body:JSON.stringify({key:'staff_status',value:JSON.stringify(map)})});
+}
+function setStaffStatus(idx,status){
+  const s=staff[idx];
+  s.status=status;
+  s.leave=status!=='active';
+  sbSaveStaff(s);
+  sbSaveStaffStatusMap().catch(e=>console.error('save staff status error:',e));
+  renderCfg();
 }
 
 function showPinReset(idx){
