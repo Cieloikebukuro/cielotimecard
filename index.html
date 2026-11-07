@@ -2852,7 +2852,7 @@ function exportExcel(){
   buildKyuryoSheet(wb,m);
 
   const cellMap={};
-  staff.filter(s=>!s.leave&&!s.isHourly).forEach(s=>{
+  staff.filter(s=>!s.leave).forEach(s=>{
     cellMap[s.id]=buildAssistantSheet(wb,s,m,mk,daysInMonth);
   });
 
@@ -2861,6 +2861,18 @@ function exportExcel(){
 
   const fname=m.getFullYear()+'年'+(m.getMonth()+1)+'月_給与計算.xlsx';
   XLSX.writeFile(wb,fname);
+}
+
+// アルバイトの1日分の給与（アルバイトシートの数式と同じ計算）
+function hourlyDayPay(v,s){
+  const wage=s.hourlyWage||1200;
+  const [sh,sm]=(v.start||s.defaultStart||'10:00').split(':').map(Number);
+  const [eh,em]=(v.end||s.defaultEnd||'19:30').split(':').map(Number);
+  const bMin=v.break!==undefined?v.break:60;
+  const wMin=(eh*60+em)-(sh*60+sm)-bMin;
+  if(wMin<=0)return 0;
+  const h=Math.round(wMin/60*100)/100;
+  return Math.round(Math.min(h,8)*wage)+Math.round(Math.max(h-8,0)*wage*1.25);
 }
 
 // ===== 給与割シート =====
@@ -2902,20 +2914,18 @@ function buildKyuryoSheet(wb,m){
 
     if(s.isHourly){
       const wage=s.hourlyWage||1200;
-      let totalPay=0;
+      // 店ごとに集計（cielo合計・glam合計に分けて入れる）
+      let cPay=0,gPay=0;
       work.forEach(([k,v])=>{
-        const [sh,sm]=(v.start||'10:00').split(':').map(Number);
-        const [eh,em]=(v.end||'19:30').split(':').map(Number);
-        const bMin=v.break!==undefined?v.break:60;
-        const wMin=(eh*60+em)-(sh*60+sm)-bMin;
-        if(wMin>0){const h=wMin/60;totalPay+=Math.round(wage*Math.min(h,8))+Math.round(wage*1.25*Math.max(h-8,0));}
+        const p=hourlyDayPay(v,s);
+        if(v.type==='cielo')cPay+=p; else gPay+=p;
       });
       wsSet(ws,1,r,s.name); wsSet(ws,2,r,'アルバイト');
       wsSet(ws,3,r,work.length); wsSet(ws,4,r,cD); wsSet(ws,5,r,gD); wsSet(ws,6,r,offD);
       wsSet(ws,7,r,wage+'円/時'); wsSet(ws,8,r,'—');
-      wsSet(ws,9,r,'—'); wsSet(ws,10,r,'—'); wsSet(ws,11,r,'—');
+      wsSet(ws,9,r,cPay); wsSet(ws,10,r,gPay); wsSet(ws,11,r,'—');
       wsSet(ws,12,r,tC); wsSet(ws,13,r,tG);
-      wsSet(ws,14,r,'—'); wsSet(ws,15,r,totalPay);
+      wsSet(ws,14,r,cPay); wsSet(ws,15,r,gPay);
     } else {
       const mon=salary[s.id]||0;
       const daily=workingDaysBase>0?Math.round(mon/workingDaysBase):0;
@@ -2968,13 +2978,14 @@ function buildAssistantSheet(wb,s,m,mk,daysInMonth){
   const year=m.getFullYear(),month=m.getMonth()+1;
   const DOW=['日','月','火','水','木','金','土'];
   const rv=getR(s.id);
-  const mon=salary[s.id]||0;
+  const isH=!!s.isHourly; // アルバイトは日ごとの給与（時給×労働時間）を使う
+  const work=Object.entries(rv).filter(([k,v])=>k.startsWith(mk)&&!NON_WORK.includes(v.type)&&v.type);
+  const mon=isH?work.reduce((a,[k,v])=>a+hourlyDayPay(v,s),0):(salary[s.id]||0);
   const offDays=offLimit!==null?offLimit:0;
   const workingDaysBase=new Date(m.getFullYear(),m.getMonth()+1,0).getDate()-offDays;
-  const daily=workingDaysBase>0?Math.round(mon/workingDaysBase):0;
+  const daily=isH?0:(workingDaysBase>0?Math.round(mon/workingDaysBase):0);
   const halfDaily=Math.round(daily/2);
-
-  const work=Object.entries(rv).filter(([k,v])=>k.startsWith(mk)&&!NON_WORK.includes(v.type)&&v.type);
+  let compSum=0;
   const cD=work.filter(([k,v])=>v.type==='cielo').length;
   const gD=work.filter(([k,v])=>v.type==='glam').length;
 
@@ -2990,7 +3001,7 @@ function buildAssistantSheet(wb,s,m,mk,daysInMonth){
     const storeDaysCnt=store==='cielo'?cD:gD;
 
     // セクション見出し
-    wsSet(ws,1,r,'▼ '+store.toUpperCase()+'  出勤'+storeDaysCnt+'日  日割単価:'+daily+'円  ST負担(÷2):'+halfDaily+'円'); r++;
+    wsSet(ws,1,r,'▼ '+store.toUpperCase()+'  出勤'+storeDaysCnt+'日  '+(isH?'時給:'+(s.hourlyWage||1200)+'円（日ごとの給与の半分をST負担）':'日割単価:'+daily+'円  ST負担(÷2):'+halfDaily+'円')); r++;
 
     // 列ヘッダー: A=日付 B=曜日 C=時間 D=ST人数 E=会社負担 F=ST負担計 G〜=各ST
     wsSet(ws,1,r,'日付'); wsSet(ws,2,r,'曜日'); wsSet(ws,3,r,'出勤時間');
@@ -3021,8 +3032,11 @@ function buildAssistantSheet(wb,s,m,mk,daysInMonth){
         storeStylists.forEach((_,si)=>wsSet(ws,7+si,r,''));
       } else {
         const timeStr=(v.start||'10:00')+'〜'+(v.end||'19:30');
-        const perStylist=n>0?Math.round(halfDaily/n):0;
-        const compAmt=daily-halfDaily;
+        const dayPay=isH?hourlyDayPay(v,s):daily;
+        const dayHalf=isH?Math.round(dayPay/2):halfDaily;
+        const perStylist=n>0?Math.round(dayHalf/n):0;
+        const compAmt=dayPay-dayHalf;
+        compSum+=compAmt;
 
         wsSet(ws,3,r,timeStr);
         wsSet(ws,4,r,n);
@@ -3063,8 +3077,7 @@ function buildAssistantSheet(wb,s,m,mk,daysInMonth){
   wsSet(ws,1,r,'');
   // まとめ行は計算済み値を入れる（シート参照が複雑になるため）
   const totalSt=Object.values(stylistTotalCells).reduce((a,b)=>a+b,0);
-  const totalWorkDays=cD+gD;
-  const totalComp=(daily-halfDaily)*totalWorkDays;
+  const totalComp=compSum;
   wsSet(ws,2,r,totalComp); wsSet(ws,3,r,totalSt);
   wsSet(ws,4,r,`${col(2)}${r}+${col(3)}${r}`,true);
   wsSet(ws,5,r,mon);
@@ -3078,7 +3091,7 @@ function buildAssistantSheet(wb,s,m,mk,daysInMonth){
 // ===== ST別集計シート =====
 function buildStylistSummarySheet(wb,m,mk,daysInMonth,cellMap){
   const year=m.getFullYear(),month=m.getMonth()+1;
-  const monthlyStaff=staff.filter(s=>!s.leave&&!s.isHourly);
+  const monthlyStaff=staff.filter(s=>!s.leave); // 月給制＋アルバイト（変数名は旧名のまま）
   const cStylists=stylists.filter(st=>st.store==='cielo');
   const gStylists=stylists.filter(st=>st.store==='glam');
   const ws={};
@@ -3092,7 +3105,7 @@ function buildStylistSummarySheet(wb,m,mk,daysInMonth,cellMap){
   wsSet(ws,3+monthlyStaff.length,r,'合計');
   r++;
 
-  const dataStart=r;
+  const subRows=[];
 
   ['cielo','glam'].forEach(store=>{
     const stls=store==='cielo'?cStylists:gStylists;
@@ -3118,15 +3131,15 @@ function buildStylistSummarySheet(wb,m,mk,daysInMonth,cellMap){
       wsSet(ws,3+i,r,`SUM(${col(3+i)}${secStart}:${col(3+i)}${r-1})`,true);
     });
     wsSet(ws,3+monthlyStaff.length,r,`SUM(${col(3+monthlyStaff.length)}${secStart}:${col(3+monthlyStaff.length)}${r-1})`,true);
+    subRows.push(r);
     r+=2;
   });
 
-  // 総合計（数式）
+  // 総合計（数式）＝各店の小計の合計（小計行も範囲に入れると二重に数えてしまうため）
   wsSet(ws,1,r,'★総合計'); wsSet(ws,2,r,'');
-  monthlyStaff.forEach((_,i)=>{
-    wsSet(ws,3+i,r,`SUM(${col(3+i)}${dataStart}:${col(3+i)}${r-1})`,true);
-  });
-  wsSet(ws,3+monthlyStaff.length,r,`SUM(${col(3+monthlyStaff.length)}${dataStart}:${col(3+monthlyStaff.length)}${r-1})`,true);
+  for(let c=3;c<=3+monthlyStaff.length;c++){
+    wsSet(ws,c,r,subRows.map(sr=>col(c)+sr).join('+'),true);
+  }
 
   ws['!cols']=[{wch:8},{wch:10},...monthlyStaff.map(()=>({wch:12})),{wch:12}];
   XLSX.utils.book_append_sheet(wb,ws,'ST別集計');
