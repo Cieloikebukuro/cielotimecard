@@ -636,7 +636,7 @@ function calcOtForDay(v, mon){
 
 function calcMonthlyOt(staffId, mk){
   const r   = getR(staffId);
-  const mon = salary[staffId] || 0;
+  const mon = monthSalaryOf(staffId, mk);
   let totalOtH = 0, totalOtPay = 0;
   Object.entries(r).forEach(([k,v])=>{
     if(!k.startsWith(mk)) return;
@@ -808,6 +808,9 @@ async function loadFromSupabase(){
         }
         if(s.key==='wish_settings'){
           try{Object.assign(wishSettings,JSON.parse(s.value));}catch(e){}
+        }
+        if(s.key==='staff_type_history'){
+          try{staffTypeHist=JSON.parse(s.value)||{};}catch(e){}
         }
       });
     } catch(e){}
@@ -1000,7 +1003,11 @@ async function resendMonthRecords(){
 let bulkState = {store:null, selectedDates:new Set(), mode:'my', staffId:null};
 
 function openBulkInput(mode, staffId){
-  bulkState = {store:null, selectedDates:new Set(), mode:mode||'my', staffId:staffId||S.role};
+  const sid=staffId||S.role;
+  const so=staff.find(x=>x.id===sid);
+  // 2026-12-01: 時間・休憩も一括で入れられるように（初期値は所定時間）
+  bulkState = {store:null, selectedDates:new Set(), mode:mode||'my', staffId:sid,
+    start:getStaffDefault(so,'start'), end:getStaffDefault(so,'end'), brk:60, timeReason:''};
   const areaId = mode==='att' ? 'bulk-att-area' : 'bulk-input-area';
   const area = document.getElementById(areaId);
   if(!area) return;
@@ -1019,6 +1026,13 @@ function renderBulkInput(mode){
   const DOW=['日','月','火','水','木','金','土'];
   const cSel = bulkState.store==='cielo';
   const gSel = bulkState.store==='glam';
+  const kSel = bulkState.store==='keep';
+  const so = staff.find(x=>x.id===bulkState.staffId);
+  const defS = getStaffDefault(so,'start'), defE = getStaffDefault(so,'end');
+  if(!bulkState.start)bulkState.start=defS;
+  if(!bulkState.end)bulkState.end=defE;
+  if(bulkState.brk===undefined)bulkState.brk=60;
+  const tChanged = bulkState.start!==defS||bulkState.end!==defE;
   let calHtml = DOW.map(d=>`<div style="text-align:center;font-size:10px;font-weight:600;color:#888;padding:4px 0;">${d}</div>`).join('');
   for(let i=0;i<firstDow;i++) calHtml+=`<div></div>`;
   const staffId = bulkState.staffId;
@@ -1035,12 +1049,13 @@ function renderBulkInput(mode){
     const isExisting=existing&&!NON_WORK.includes(existing.type);
     let bg='transparent', color=isSun?'#C00000':isSat?'#2980B9':'#1a1a1a', border='0.5px solid transparent';
     if(isNonWork){bg='#f0f0f0';color='#bbb';}
-    else if(isSelected){bg=bulkState.store==='cielo'?'#2B7FD4':bulkState.store==='glam'?'#3B8A2A':'#555';color='#fff';border='none';}
+    else if(isSelected){bg=bulkState.store==='cielo'?'#2B7FD4':bulkState.store==='glam'?'#3B8A2A':(existing&&existing.type==='glam'?'#3B8A2A':existing&&existing.type==='cielo'?'#2B7FD4':'#555');color='#fff';border='none';}
     else if(isExisting){bg=existing.type==='cielo'?'#EBF4FD':'#EAF3DE';color=existing.type==='cielo'?'#185FA5':'#27500A';border=existing.type==='cielo'?'0.5px solid #B5D4F4':'0.5px solid #C0DD97';}
-    const clickable=!isNonWork&&bulkState.store;
+    const clickable=!isNonWork&&bulkState.store&&(bulkState.store!=='keep'||isExisting);
+    if(kSel&&!isExisting&&!isNonWork){color='#ccc';}
     calHtml+=`<div onclick="${clickable?`toggleBulkDate('${key}','${mode}')`:''}"
       style="aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:8px;background:${bg};color:${color};border:${border};font-size:12px;font-weight:500;cursor:${clickable?'pointer':'default'};">
-      ${d}${isExisting&&!isSelected?`<div style="font-size:7px;margin-top:1px;">${existing.type==='cielo'?'C':'G'}</div>`:''}
+      ${d}${isExisting?`<div style="font-size:7px;margin-top:1px;">${existing.type==='cielo'?'C':'G'}${existing.start&&(existing.start!==defS||existing.end!==defE)?'*':''}</div>`:''}
     </div>`;
   }
   area.innerHTML=`
@@ -1053,8 +1068,28 @@ function renderBulkInput(mode){
       <div style="display:flex;gap:8px;margin-bottom:16px;">
         <button onclick="setBulkStore('cielo','${mode}')" style="flex:1;padding:10px;font-size:13px;font-weight:600;border-radius:10px;cursor:pointer;border:1.5px solid ${cSel?'#378ADD':'#e5e5e0'};background:${cSel?'#EBF4FD':'#eee'};color:${cSel?'#0C447C':'#888'};">cielo</button>
         <button onclick="setBulkStore('glam','${mode}')" style="flex:1;padding:10px;font-size:13px;font-weight:600;border-radius:10px;cursor:pointer;border:1.5px solid ${gSel?'#639922':'#e5e5e0'};background:${gSel?'#EAF3DE':'#eee'};color:${gSel?'#27500A':'#888'};">glam</button>
+        <button onclick="setBulkStore('keep','${mode}')" style="flex:1.3;padding:10px;font-size:12px;font-weight:600;border-radius:10px;cursor:pointer;border:1.5px solid ${kSel?'#BA7517':'#e5e5e0'};background:${kSel?'#FFF8EC':'#eee'};color:${kSel?'#633806':'#888'};">時間だけ直す</button>
       </div>
-      <div style="font-size:11px;font-weight:600;letter-spacing:0.06em;color:#888;margin-bottom:8px;">② 日付をタップして選択${bulkState.selectedDates.size>0?`<span style="color:#2B7FD4;margin-left:8px;">${bulkState.selectedDates.size}日選択中</span>`:''}</div>
+      ${kSel?'<div style="font-size:11px;color:#8B6000;margin:-8px 0 12px;">入力済みの出勤日だけ選べます。店舗はそのままで、時間・休憩だけを書き換えます。</div>':''}
+      <div style="font-size:11px;font-weight:600;letter-spacing:0.06em;color:#888;margin-bottom:8px;">② 時間・休憩（選んだ日すべてに入ります）</div>
+      <div style="background:#f7f7f3;border-radius:10px;padding:10px 12px;margin-bottom:16px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <label style="font-size:12px;color:#888;">開始</label>
+          <input type="time" id="bulk-start-${mode}" value="${bulkState.start}" oninput="setBulkTime('${mode}')" style="padding:5px 8px;font-size:13px;font-family:'DM Mono',monospace;border:0.5px solid #ccc;border-radius:6px;background:#fff;" />
+          <label style="font-size:12px;color:#888;margin-left:4px;">終了</label>
+          <input type="time" id="bulk-end-${mode}" value="${bulkState.end}" oninput="setBulkTime('${mode}')" style="padding:5px 8px;font-size:13px;font-family:'DM Mono',monospace;border:0.5px solid #ccc;border-radius:6px;background:#fff;" />
+          <label style="font-size:12px;color:#888;margin-left:4px;">休憩</label>
+          <input type="number" id="bulk-break-${mode}" value="${bulkState.brk}" min="0" max="240" oninput="setBulkTime('${mode}')" style="width:60px;padding:5px 8px;font-size:13px;font-family:'DM Mono',monospace;border:0.5px solid #ccc;border-radius:6px;background:#fff;" />
+          <span style="font-size:12px;color:#888;">分</span>
+        </div>
+        <div style="font-size:11px;color:#aaa;margin-top:6px;">所定：${defS}〜${defE}・休憩60分 <button onclick="resetBulkTime('${mode}')" style="font-size:11px;padding:1px 8px;margin-left:6px;border:0.5px solid #ddd;border-radius:10px;background:#fff;color:#888;cursor:pointer;">所定に戻す</button></div>
+        <div id="bulk-reason-${mode}" style="margin-top:8px;${tChanged?'':'display:none;'}">
+          <span style="font-size:11px;color:#A32D2D;margin-right:6px;">所定と違う理由</span>
+          ${['遅刻','早退','その他'].map(rz=>`<button onclick="setBulkReason('${rz}','${mode}')" style="padding:3px 12px;font-size:11px;font-weight:600;border-radius:20px;cursor:pointer;border:0.5px solid ${bulkState.timeReason===rz?'#E24B4A':'#ddd'};background:${bulkState.timeReason===rz?'#FCEBEB':'transparent'};color:${bulkState.timeReason===rz?'#A32D2D':'#888'};">${rz}</button>`).join('')}
+        </div>
+        <div id="bulk-time-err-${mode}" style="font-size:11px;color:#E24B4A;min-height:0;margin-top:4px;"></div>
+      </div>
+      <div style="font-size:11px;font-weight:600;letter-spacing:0.06em;color:#888;margin-bottom:8px;">③ 日付をタップして選択${bulkState.selectedDates.size>0?`<span style="color:#2B7FD4;margin-left:8px;">${bulkState.selectedDates.size}日選択中</span>`:''}</div>
       <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-bottom:12px;">${calHtml}</div>
       <div style="font-size:11px;color:#BA7517;background:#FFF8EC;border-radius:8px;padding:8px 12px;margin-bottom:12px;">⚠️ 公休・年末年始・欠勤の日は選択できません</div>
       <div style="display:flex;gap:8px;">
@@ -1066,6 +1101,22 @@ function renderBulkInput(mode){
 }
 
 function setBulkStore(store, mode){ bulkState.store=store; bulkState.selectedDates=new Set(); renderBulkInput(mode); }
+function setBulkTime(mode){
+  const s=document.getElementById('bulk-start-'+mode), e=document.getElementById('bulk-end-'+mode), b=document.getElementById('bulk-break-'+mode);
+  if(s)bulkState.start=s.value; if(e)bulkState.end=e.value;
+  if(b){const bv=parseInt(b.value);bulkState.brk=isNaN(bv)?60:Math.max(0,Math.min(240,bv));}
+  const so=staff.find(x=>x.id===bulkState.staffId);
+  const changed=bulkState.start!==getStaffDefault(so,'start')||bulkState.end!==getStaffDefault(so,'end');
+  const ra=document.getElementById('bulk-reason-'+mode); if(ra)ra.style.display=changed?'block':'none';
+  if(!changed&&bulkState.timeReason){bulkState.timeReason='';renderBulkInput(mode);}
+  const err=document.getElementById('bulk-time-err-'+mode); if(err)err.textContent='';
+}
+function resetBulkTime(mode){
+  const so=staff.find(x=>x.id===bulkState.staffId);
+  bulkState.start=getStaffDefault(so,'start'); bulkState.end=getStaffDefault(so,'end'); bulkState.brk=60; bulkState.timeReason='';
+  renderBulkInput(mode);
+}
+function setBulkReason(rz,mode){ bulkState.timeReason=bulkState.timeReason===rz?'':rz; renderBulkInput(mode); }
 function toggleBulkDate(key, mode){ if(!bulkState.store)return; if(bulkState.selectedDates.has(key))bulkState.selectedDates.delete(key); else bulkState.selectedDates.add(key); renderBulkInput(mode); }
 function closeBulkInput(mode){ const areaId=mode==='att'?'bulk-att-area':'bulk-input-area'; const area=document.getElementById(areaId); if(area)area.innerHTML=''; bulkState={store:null,selectedDates:new Set(),mode:'my',staffId:null}; }
 
@@ -1076,11 +1127,25 @@ async function confirmBulkInput(mode){
   const staffId=bulkState.staffId;
   const r=getR(staffId);
   const s=staff.find(x=>x.id===staffId);
-  const defStart=getStaffDefault(s,'start');
-  const defEnd=getStaffDefault(s,'end');
+  const defStart=bulkState.start||getStaffDefault(s,'start');
+  const defEnd=bulkState.end||getStaffDefault(s,'end');
+  const brk=bulkState.brk!==undefined?bulkState.brk:60;
+  const [sh,sm]=defStart.split(':').map(Number), [eh,em]=defEnd.split(':').map(Number);
+  if(!(eh*60+em>sh*60+sm)){msg.style.color='#E24B4A';msg.textContent='終了時刻は開始時刻より後にしてください';return;}
+  if((eh*60+em)-(sh*60+sm)<=brk){msg.style.color='#E24B4A';msg.textContent='休憩が勤務時間より長くなっています';return;}
+  const tChanged=defStart!==getStaffDefault(s,'start')||defEnd!==getStaffDefault(s,'end');
+  const tReason=tChanged?(bulkState.timeReason||''):'';
+  const keep=bulkState.store==='keep';
   let count=0;
   for(const key of bulkState.selectedDates){
-    const data={type:bulkState.store,start:defStart,end:defEnd,reason:'',timeReason:'',break:60,confirmed:false};
+    let data;
+    if(keep){
+      const ex=r[key];
+      if(!ex||!ex.type||NON_WORK.includes(ex.type))continue; // 出勤日以外は触らない
+      data=Object.assign({},ex,{start:defStart,end:defEnd,break:brk,timeReason:tReason});
+    }else{
+      data={type:bulkState.store,start:defStart,end:defEnd,reason:'',timeReason:tReason,break:brk,confirmed:false};
+    }
     r[key]=data;
     await sbSaveRecord(staffId,key,data);
     count++;
@@ -1089,7 +1154,7 @@ async function confirmBulkInput(mode){
   setTimeout(()=>{
     const areaId=mode==='att'?'bulk-att-area':'bulk-input-area';
     const area=document.getElementById(areaId);
-    if(area) area.innerHTML=`<div style="background:#FFF8EC;border:1px solid #FAC775;border-radius:12px;padding:1rem 1.25rem;margin-bottom:1rem;"><div style="font-size:13px;font-weight:600;color:#BA7517;margin-bottom:6px;">✓ ${count}日分を入力しました</div><div style="font-size:12px;color:#8B6000;line-height:1.7;">デフォルト時間（${defStart}〜${defEnd}）で登録しました。<br><strong>遅刻・早退・残業がある日は、カレンダーから個別に修正してください。</strong></div><button onclick="closeBulkInput('${mode}')" style="margin-top:10px;width:100%;padding:9px;font-size:13px;font-weight:600;background:#FAC775;color:#633806;border:none;border-radius:8px;cursor:pointer;">閉じる</button></div>`;
+    if(area) area.innerHTML=`<div style="background:#FFF8EC;border:1px solid #FAC775;border-radius:12px;padding:1rem 1.25rem;margin-bottom:1rem;"><div style="font-size:13px;font-weight:600;color:#BA7517;margin-bottom:6px;">✓ ${count}日分を入力しました</div><div style="font-size:12px;color:#8B6000;line-height:1.7;">${keep?'時間だけを':''}${defStart}〜${defEnd}・休憩${brk}分で登録しました。<br><strong>日によって時間が違う場合は、カレンダーから個別に修正してください。</strong></div><button onclick="closeBulkInput('${mode}')" style="margin-top:10px;width:100%;padding:9px;font-size:13px;font-weight:600;background:#FAC775;color:#633806;border:none;border-radius:8px;cursor:pointer;">閉じる</button></div>`;
     bulkState={store:null,selectedDates:new Set(),mode:'my',staffId:null};
     if(mode==='att') renderAtt(); else renderMyPage();
   },500);
@@ -1463,7 +1528,7 @@ function renderMyCal(staffId){
 function openDayEdit(key,day){
   if(S.editDay===key){S.editDay=null;document.getElementById('day-edit-area').innerHTML='';return;}
   S.editDay=key;
-  const staffObj=staff.find(x=>x.id===S.role);
+  const staffObj=effStaff(staff.find(x=>x.id===S.role),key.slice(0,7));
   const isHourly=staffObj?.isHourly||false;
   const r=getR(S.role);
   const v=r[key]||{type:'',start:DS,end:DE,reason:'',break:60};
@@ -1938,9 +2003,11 @@ function switchWariTab(tab){
 }
 
 function renderWariPage(){
-  const firstMonthly=staff.find(s=>!s.isHourly&&!s.leave);
-  if(firstMonthly)document.getElementById('wari-salary-input').value=salary[firstMonthly.id]||210000;
-  const firstHourly=staff.find(s=>s.isHourly&&!s.leave);
+  const wym=mKey(S.salMonth||new Date());
+  const effList=staff.filter(s=>!s.leave).map(s=>effStaff(s,wym));
+  const firstMonthly=effList.find(s=>!s.isHourly);
+  if(firstMonthly)document.getElementById('wari-salary-input').value=monthSalaryOf(firstMonthly.id,wym)||210000;
+  const firstHourly=effList.find(s=>s.isHourly);
   if(firstHourly)document.getElementById('wari-hourly-input').value=firstHourly.hourlyWage||1200;
   switchWariTab(wariTab);
 }
@@ -2004,6 +2071,7 @@ function renderSalary(){
 
   let html='';
   staff.filter(s=>!s.leave).forEach(s=>{
+    s=effStaff(s,mk); // その月の雇用形態・金額
     const r=getR(s.id);
     const entries=Object.entries(r).filter(([k])=>k.startsWith(mk));
     const work=entries.filter(([k,v])=>v.type&&!NON_WORK.includes(v.type));
@@ -2030,7 +2098,7 @@ function renderSalary(){
       const totalH=totalNormalH+totalOverH;
       html+=`<div class="card" style="margin-bottom:1rem;border-color:#AFA9EC;">
         <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:0.5px solid #e5e5e0;background:#EEEDFE;">
-          <div style="display:flex;align-items:center;gap:8px;"><span style="font-size:15px;font-weight:600;color:#26215C;">${s.name}</span><span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:10px;background:#534AB7;color:#fff;">アルバイト</span></div>
+          <div style="display:flex;align-items:center;gap:8px;"><span style="font-size:15px;font-weight:600;color:#26215C;">${s.name}</span><span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:10px;background:#534AB7;color:#fff;">アルバイト</span>${s.termFrom?'<span style="font-size:10px;color:#534AB7;">'+ymLabel(s.termFrom)+'〜の設定・時給'+wage.toLocaleString()+'円</span>':''}</div>
           <span style="font-size:14px;font-weight:700;color:#534AB7;font-family:'DM Mono',monospace;">¥${totalPay.toLocaleString()}</span>
         </div>
         <div style="padding:4px 16px 12px;">
@@ -2047,7 +2115,7 @@ function renderSalary(){
       const cD=work.filter(([k,v])=>v.type==='cielo').length;
       const gD=work.filter(([k,v])=>v.type==='glam').length;
       const total=work.length;
-      const mon=salary[s.id]||0;
+      const mon=monthSalaryOf(s.id,mk);
       const trans=s.transport||0;
 
       // ★日割り単価 = 月給 ÷ (月日数 - 公休上限) ← 固定値
@@ -2067,11 +2135,11 @@ function renderSalary(){
       html+=`<div class="card" style="margin-bottom:1rem;">
         <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:0.5px solid #e5e5e0;">
           <span style="font-size:15px;font-weight:600;">${s.name}</span>
-          <span style="font-size:13px;color:#888;font-family:'DM Mono',monospace;">月給 ¥${mon.toLocaleString()}</span>
+          <span style="font-size:13px;color:#888;font-family:'DM Mono',monospace;">${s.termFrom?'<span style="font-size:10px;color:#534AB7;">'+ymLabel(s.termFrom)+'〜の設定 </span>':''}月給 ¥${mon.toLocaleString()}</span>
         </div>
         <div style="display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:0.5px solid #e5e5e0;">
           <span style="font-size:12px;color:#888;flex:1;">月給</span>
-          <input type="number" value="${mon}" style="width:110px;padding:5px 8px;font-size:13px;font-family:'DM Mono',monospace;border:0.5px solid #ccc;border-radius:8px;background:#eee;color:#1a1a1a;text-align:right;" onchange="salary['${s.id}']=parseInt(this.value)||0;renderSalary();const st=staff.find(x=>x.id==='${s.id}');if(st)sbSaveStaff(st);" />
+          <input type="number" value="${mon}" style="width:110px;padding:5px 8px;font-size:13px;font-family:'DM Mono',monospace;border:0.5px solid #ccc;border-radius:8px;background:#eee;color:#1a1a1a;text-align:right;" onchange="setMonthSalary('${s.id}','${mk}',this.value)" />
         </div>
         <div style="padding:4px 16px 12px;">
           ${sr('出勤日数（計）',total+'日')}
@@ -2564,8 +2632,9 @@ function renderCfg(){
       <div style="flex:1;">
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
           <span style="font-size:14px;font-weight:500;color:#1a1a1a;">${s.name}</span>
-          ${s.isHourly?'<span style="font-size:10px;font-weight:600;padding:2px 7px;border-radius:10px;background:#EEEDFE;color:#534AB7;">アルバイト</span>':'<span style="font-size:10px;font-weight:600;padding:2px 7px;border-radius:10px;background:#EBF4FD;color:#185FA5;">月給制</span>'}
+          ${effStaff(s,mKey(new Date())).isHourly?'<span style="font-size:10px;font-weight:600;padding:2px 7px;border-radius:10px;background:#EEEDFE;color:#534AB7;">アルバイト</span>':'<span style="font-size:10px;font-weight:600;padding:2px 7px;border-radius:10px;background:#EBF4FD;color:#185FA5;">月給制</span>'}
         </div>
+        ${typeHistHtml(s,i)}
         <!-- ★ 月給制・アルバイト共通：所定時間入力 -->
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;">
           <span style="font-size:11px;color:#888;width:42px;">開始</span>
@@ -2720,6 +2789,108 @@ function applyStaffStatusMap(map){
     if(s.leave&&(st==='retired'||st==='debut'))s.status=st;
   });
 }
+// ===== 雇用形態の履歴（月単位・金額つき）2026-12-01 =====
+// staffTypeHist = {スタッフID:[{from:'YYYY-MM', type:'monthly'|'hourly', amount:月給 or 時給}]}
+// その月に当てはまる一番新しい行を使う。最初の行より前の月は、スタッフ本体の設定（区分・月給・時給）を使う。
+let staffTypeHist={};
+function histOf(id){return (staffTypeHist[id]||[]).slice().sort((a,b)=>a.from<b.from?-1:a.from>b.from?1:0);}
+function termAt(id,ym){let t=null;histOf(id).forEach(h=>{if(h.from<=ym)t=h;});return t;}
+function effStaff(s,ym){
+  if(!s)return s;
+  const t=termAt(s.id,ym);
+  if(!t)return s;
+  const e=Object.assign({},s);
+  e.isHourly=t.type==='hourly';
+  if(e.isHourly)e.hourlyWage=t.amount||s.hourlyWage||1200;
+  e.termFrom=t.from;
+  return e;
+}
+function monthSalaryOf(id,ym){
+  const t=termAt(id,ym);
+  if(t&&t.type==='monthly')return t.amount||0;
+  return salary[id]||0;
+}
+function ymLabel(ym){const [y,m]=ym.split('-');return y+'年'+parseInt(m)+'月';}
+async function sbSaveStaffTypeHist(){
+  if(!sbConnected)return;
+  await sbFetch('tc_settings',{method:'POST',headers:{'Prefer':'resolution=merge-duplicates'},body:JSON.stringify({key:'staff_type_history',value:JSON.stringify(staffTypeHist)})});
+}
+function setMonthSalary(id,ym,val){
+  const v=parseInt(val)||0;
+  const t=termAt(id,ym);
+  if(t&&t.from===ym){t.amount=v;sbSaveStaffTypeHist().catch(e=>console.error('save type history error:',e));}
+  else if(t||(staffTypeHist[id]||[]).length){
+    // 履歴があるスタッフは、前の月の金額を変えないよう「この月から」の設定として分ける
+    if(!confirm(ymLabel(ym)+'分から月給'+v.toLocaleString()+'円にします（'+ymLabel(ym)+'より前の月は変わりません）。よろしいですか？')){renderSalary();return;}
+    (staffTypeHist[id]=staffTypeHist[id]||[]).push({from:ym,type:'monthly',amount:v});
+    sbSaveStaffTypeHist().catch(e=>console.error('save type history error:',e));
+  }
+  else{salary[id]=v;const st=staff.find(x=>x.id===id);if(st)sbSaveStaff(st);}
+  renderSalary();
+}
+function addTypeTerm(i){
+  const s=staff[i];
+  const from=document.getElementById('th-from-'+i)?.value||'';
+  const type=document.getElementById('th-type-'+i)?.value||'monthly';
+  const amount=parseInt(document.getElementById('th-amt-'+i)?.value)||0;
+  const msg=document.getElementById('th-msg-'+i);
+  if(!/^\d{4}-\d{2}$/.test(from)){if(msg){msg.style.color='#E24B4A';msg.textContent='適用する月を選んでください';}return;}
+  if(amount<=0){if(msg){msg.style.color='#E24B4A';msg.textContent=(type==='hourly'?'時給':'月給')+'を入れてください';}return;}
+  const label=ymLabel(from)+'分から「'+(type==='hourly'?'アルバイト・時給'+amount.toLocaleString()+'円':'月給制・月給'+amount.toLocaleString()+'円')+'」に切り替えます。\n'+ymLabel(from)+'以降の給与計算・Excel出力がこの設定で計算されます。よろしいですか？';
+  if(!confirm(label))return;
+  const list=(staffTypeHist[s.id]||[]).filter(h=>h.from!==from); // 同じ月は上書き
+  list.push({from,type,amount});
+  staffTypeHist[s.id]=list;
+  sbSaveStaffTypeHist().catch(e=>console.error('save type history error:',e));
+  renderCfg();
+}
+function delTypeTerm(i,from){
+  const s=staff[i];
+  if(!confirm(ymLabel(from)+'からの切り替えを取り消します。よろしいですか？'))return;
+  staffTypeHist[s.id]=(staffTypeHist[s.id]||[]).filter(h=>h.from!==from);
+  if(!staffTypeHist[s.id].length)delete staffTypeHist[s.id];
+  sbSaveStaffTypeHist().catch(e=>console.error('save type history error:',e));
+  renderCfg();
+}
+function typeHistHtml(s,i){
+  const nowYm=mKey(new Date());
+  const nextYm=mKey(new Date(new Date().getFullYear(),new Date().getMonth()+1,1));
+  const base=s.isHourly?('アルバイト・時給'+(s.hourlyWage||1200).toLocaleString()+'円'):('月給制・月給'+(salary[s.id]||0).toLocaleString()+'円');
+  const hist=histOf(s.id);
+  const rows=hist.map(h=>{
+    const cur=termAt(s.id,nowYm)===h;
+    const txt=h.type==='hourly'?('アルバイト・時給'+(h.amount||0).toLocaleString()+'円'):('月給制・月給'+(h.amount||0).toLocaleString()+'円');
+    return `<div style="display:flex;align-items:center;gap:6px;font-size:12px;padding:3px 0;">
+      <span style="font-family:'DM Mono',monospace;width:86px;">${ymLabel(h.from)}〜</span>
+      <span style="flex:1;${cur?'font-weight:600;':''}">${txt}${cur?' <span style="font-size:10px;color:#1D9E75;">（今月）</span>':''}</span>
+      <button class="btn-sm" style="background:#eee;color:#A32D2D;border:0.5px solid #ddd;" onclick="delTypeTerm(${i},'${h.from}')">取消</button>
+    </div>`;
+  }).join('');
+  const baseCur=!termAt(s.id,nowYm);
+  return `<details style="margin-bottom:6px;"${hist.length?' open':''}>
+    <summary style="font-size:11px;color:#534AB7;cursor:pointer;">雇用形態の切り替え（月単位）${hist.length?'・'+hist.length+'件':''}</summary>
+    <div style="background:#f7f6fd;border:0.5px solid #e0def5;border-radius:8px;padding:8px 10px;margin-top:6px;">
+      <div style="display:flex;align-items:center;gap:6px;font-size:12px;padding:3px 0;color:#666;">
+        <span style="width:86px;">${hist.length?'それより前':'今の設定'}</span>
+        <span style="flex:1;${baseCur?'font-weight:600;color:#1a1a1a;':''}">${base}${baseCur&&hist.length?' <span style="font-size:10px;color:#1D9E75;">（今月）</span>':''}</span>
+      </div>
+      ${rows}
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px;padding-top:8px;border-top:0.5px solid #e0def5;">
+        <input type="month" id="th-from-${i}" value="${nextYm}" style="padding:4px 6px;font-size:12px;border:0.5px solid #ccc;border-radius:6px;background:#fff;" />
+        <span style="font-size:11px;color:#888;">分から</span>
+        <select id="th-type-${i}" style="padding:4px 6px;font-size:12px;border:0.5px solid #ccc;border-radius:6px;background:#fff;"
+          onchange="const a=document.getElementById('th-amt-${i}');a.placeholder=this.value==='hourly'?'時給':'月給';">
+          <option value="monthly">月給制</option>
+          <option value="hourly">アルバイト（時給）</option>
+        </select>
+        <input type="number" id="th-amt-${i}" placeholder="月給" style="width:96px;padding:4px 6px;font-size:12px;font-family:'DM Mono',monospace;border:0.5px solid #ccc;border-radius:6px;background:#fff;text-align:right;" />
+        <span style="font-size:11px;color:#888;">円</span>
+        <button class="btn-sm" style="background:#534AB7;color:#fff;" onclick="addTypeTerm(${i})">追加</button>
+      </div>
+      <div id="th-msg-${i}" style="font-size:11px;min-height:14px;margin-top:4px;"></div>
+    </div>
+  </details>`;
+}
 async function sbSaveStaffStatusMap(){
   if(!sbConnected)return;
   const map={};
@@ -2853,11 +3024,11 @@ function exportExcel(){
 
   const cellMap={};
   staff.filter(s=>!s.leave).forEach(s=>{
-    cellMap[s.id]=buildAssistantSheet(wb,s,m,mk,daysInMonth);
+    cellMap[s.id]=buildAssistantSheet(wb,effStaff(s,mk),m,mk,daysInMonth);
   });
 
   buildStylistSummarySheet(wb,m,mk,daysInMonth,cellMap);
-  staff.filter(s=>!s.leave&&s.isHourly).forEach(s=>buildHourlySheet(wb,s,m));
+  staff.filter(s=>!s.leave).map(s=>effStaff(s,mk)).filter(s=>s.isHourly).forEach(s=>buildHourlySheet(wb,s,m));
 
   const fname=m.getFullYear()+'年'+(m.getMonth()+1)+'月_給与計算.xlsx';
   XLSX.writeFile(wb,fname);
@@ -2903,6 +3074,7 @@ function buildKyuryoSheet(wb,m){
   const monthlyRows=[];
 
   staff.filter(s=>!s.leave).forEach(s=>{
+    s=effStaff(s,mk); // その月の雇用形態・金額
     const rv=getR(s.id);
     const entries=Object.entries(rv).filter(([k])=>k.startsWith(mk));
     const work=entries.filter(([k,v])=>v.type&&!NON_WORK.includes(v.type));
@@ -2927,7 +3099,7 @@ function buildKyuryoSheet(wb,m){
       wsSet(ws,12,r,tC); wsSet(ws,13,r,tG);
       wsSet(ws,14,r,cPay); wsSet(ws,15,r,gPay);
     } else {
-      const mon=salary[s.id]||0;
+      const mon=monthSalaryOf(s.id,mk);
       const daily=workingDaysBase>0?Math.round(mon/workingDaysBase):0;
       const {totalOtPay:otPay}=calcMonthlyOt(s.id,mk);
       let otC=0,otG=0;
@@ -2980,7 +3152,7 @@ function buildAssistantSheet(wb,s,m,mk,daysInMonth){
   const rv=getR(s.id);
   const isH=!!s.isHourly; // アルバイトは日ごとの給与（時給×労働時間）を使う
   const work=Object.entries(rv).filter(([k,v])=>k.startsWith(mk)&&!NON_WORK.includes(v.type)&&v.type);
-  const mon=isH?work.reduce((a,[k,v])=>a+hourlyDayPay(v,s),0):(salary[s.id]||0);
+  const mon=isH?work.reduce((a,[k,v])=>a+hourlyDayPay(v,s),0):monthSalaryOf(s.id,mk);
   const offDays=offLimit!==null?offLimit:0;
   const workingDaysBase=new Date(m.getFullYear(),m.getMonth()+1,0).getDate()-offDays;
   const daily=isH?0:(workingDaysBase>0?Math.round(mon/workingDaysBase):0);
