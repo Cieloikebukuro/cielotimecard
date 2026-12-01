@@ -2646,12 +2646,7 @@ function renderCfg(){
             style="padding:4px 8px;font-size:12px;font-family:'DM Mono',monospace;border:0.5px solid #ccc;border-radius:6px;background:#eee;color:#1a1a1a;"
             onchange="s=staff[${i}];s.defaultEnd=this.value;sbSaveStaff(s);" />
         </div>
-        ${s.isHourly?`<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
-          <span style="font-size:11px;color:#888;">時給</span>
-          <input type="number" value="${s.hourlyWage||1200}" style="width:80px;padding:4px 8px;font-size:12px;font-family:'DM Mono',monospace;border:0.5px solid #AFA9EC;border-radius:6px;background:#EEEDFE;color:#26215C;text-align:right;"
-            onchange="staff[${i}].hourlyWage=parseInt(this.value)||1200;sbSaveStaff(staff[${i}]);" />
-          <span style="font-size:11px;color:#888;">円/時</span>
-        </div>`:''}
+        ${cfgPayField(s,i)}
         <div style="display:flex;align-items:center;gap:6px;">
           <span style="font-size:11px;color:#888;">交通費</span>
           <input type="number" value="${s.transport||0}" style="width:90px;padding:4px 8px;font-size:12px;font-family:'DM Mono',monospace;border:0.5px solid #ccc;border-radius:6px;background:#eee;color:#1a1a1a;text-align:right;"
@@ -2890,6 +2885,37 @@ function typeHistHtml(s,i){
       <div id="th-msg-${i}" style="font-size:11px;min-height:14px;margin-top:4px;"></div>
     </div>
   </details>`;
+}
+// 設定画面の金額欄：今月の雇用形態に合わせて「月給」か「時給」を出す（2026-12-01）
+function cfgPayField(s,i){
+  const t=termAt(s.id,mKey(new Date()));
+  if(t){
+    const h=t.type==='hourly';
+    return `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
+      <span style="font-size:11px;color:#888;">${h?'時給':'月給'}</span>
+      <input type="number" value="${t.amount||0}" style="width:${h?80:100}px;padding:4px 8px;font-size:12px;font-family:'DM Mono',monospace;border:0.5px solid ${h?'#AFA9EC':'#B5D4F4'};border-radius:6px;background:${h?'#EEEDFE':'#EBF4FD'};color:${h?'#26215C':'#0C447C'};text-align:right;"
+        onchange="updateTermAmount(${i},'${t.from}',this.value)" />
+      <span style="font-size:11px;color:#888;">${h?'円/時':'円/月'}</span>
+      <span style="font-size:10px;color:#534AB7;">（${ymLabel(t.from)}〜の設定）</span>
+    </div>`;
+  }
+  if(!s.isHourly)return '';
+  return `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
+      <span style="font-size:11px;color:#888;">時給</span>
+      <input type="number" value="${s.hourlyWage||1200}" style="width:80px;padding:4px 8px;font-size:12px;font-family:'DM Mono',monospace;border:0.5px solid #AFA9EC;border-radius:6px;background:#EEEDFE;color:#26215C;text-align:right;"
+        onchange="staff[${i}].hourlyWage=parseInt(this.value)||1200;sbSaveStaff(staff[${i}]);renderCfg();" />
+      <span style="font-size:11px;color:#888;">円/時</span>
+    </div>`;
+}
+function updateTermAmount(i,from,val){
+  const s=staff[i];
+  const t=(staffTypeHist[s.id]||[]).find(h=>h.from===from);
+  if(!t)return;
+  const v=parseInt(val)||0;
+  if(v<=0){renderCfg();return;}
+  t.amount=v;
+  sbSaveStaffTypeHist().catch(e=>console.error('save type history error:',e));
+  renderCfg();
 }
 async function sbSaveStaffStatusMap(){
   if(!sbConnected)return;
