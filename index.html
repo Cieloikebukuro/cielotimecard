@@ -198,7 +198,8 @@
     <div style="height:0.5px;background:#e5e5e0;margin-bottom:1.25rem;"></div>
     <div class="card" style="padding:1.25rem;">
       <div class="sec-label">オーナーログイン</div>
-      <input class="fi" type="password" id="owner-pw-input" placeholder="パスワードを入力" style="margin-bottom:10px;" onkeydown="if(event.key==='Enter')ownerLogin()" />
+      <input class="fi" type="text" id="owner-name-input" placeholder="オーナー名" autocomplete="username" style="margin-bottom:10px;" onkeydown="if(event.key==='Enter')document.getElementById('owner-pw-input').focus()" />
+      <input class="fi" type="password" id="owner-pw-input" placeholder="パスワードを入力" autocomplete="current-password" style="margin-bottom:10px;" onkeydown="if(event.key==='Enter')ownerLogin()" />
       <button class="btn-p" style="width:100%;" onclick="ownerLogin()">ログイン</button>
       <div class="err-msg" id="owner-err"></div>
     </div>
@@ -209,9 +210,7 @@
     <div class="pin-wrap">
       <div class="pin-who" id="pin-who"></div>
       <div class="pin-sub">PINを入力してください</div>
-      <div class="pin-dots" id="pin-dots">
-        <div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div>
-      </div>
+      <div class="pin-dots" id="pin-dots"></div>
       <div class="numpad">
         <button class="num" onclick="pd('1')">1</button><button class="num" onclick="pd('2')">2</button><button class="num" onclick="pd('3')">3</button>
         <button class="num" onclick="pd('4')">4</button><button class="num" onclick="pd('5')">5</button><button class="num" onclick="pd('6')">6</button>
@@ -219,8 +218,22 @@
         <button class="num" onclick="pd('0')" style="grid-column:2;">0</button>
         <button class="num del" onclick="pdel()">⌫</button>
       </div>
+      <button class="btn-p" style="width:100%;margin:10px 0 4px;" onclick="submitPin()">ログイン</button>
       <div class="pin-err" id="pin-err"></div>
       <button class="back-link" onclick="goTop()">← 戻る</button>
+    </div>
+  </div>
+
+  <!-- 初回PIN変更（仮PINのまま） -->
+  <div class="scr" id="scr-pinchange">
+    <div class="pin-wrap">
+      <div class="pin-who" id="pc-who"></div>
+      <div class="pin-sub" style="line-height:1.7;">はじめに、自分だけのPINに変更してください<br>（4〜10桁の数字。1111は使えません）</div>
+      <input class="fi" type="password" inputmode="numeric" maxlength="10" autocomplete="new-password" id="pc-new" placeholder="新しいPIN" style="margin-bottom:10px;" />
+      <input class="fi" type="password" inputmode="numeric" maxlength="10" autocomplete="new-password" id="pc-new2" placeholder="もう一度入力" style="margin-bottom:10px;" onkeydown="if(event.key==='Enter')submitForcedPinChange()" />
+      <button class="btn-p" style="width:100%;" onclick="submitForcedPinChange()">変更してはじめる</button>
+      <div class="pin-err" id="pc-err"></div>
+      <button class="back-link" onclick="cancelForcedPinChange()">← ログインをやめる</button>
     </div>
   </div>
 
@@ -278,7 +291,7 @@
     <details style="margin-bottom:1rem;">
       <summary style="font-size:13px;color:#888;cursor:pointer;padding:8px 0;list-style:none;display:flex;align-items:center;gap:6px;">
         <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg>
-        その他の操作
+        その他の操作（PIN変更・希望休・交通費など）
       </summary>
       <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px;">
         <button class="edit-hol-btn" onclick="openHolidayEdit()" style="margin-bottom:0;">
@@ -457,10 +470,12 @@
         <button class="limit-opt" id="lopt-custom" onclick="setLimitOpt('custom')">入力</button>
       </div>
       <div class="limit-custom-row">
-        <input type="number" id="limit-custom-val" min="1" max="31" placeholder="日数" disabled oninput="onCustomLimitInput()" />
+        <input type="number" id="limit-custom-val" min="0" max="31" placeholder="日数" disabled oninput="onCustomLimitInput()" />
         <span>日 / 月</span>
       </div>
       <div style="font-size:12px;color:#888;margin-top:10px;" id="limit-current-display"></div>
+      <div style="font-size:11px;color:#888;margin-top:6px;line-height:1.6;">社員・個人事業主は全員この上限です。アルバイトだけ、下の各スタッフ欄で個別に変えられます。月給の日割り単価（月給÷（月の日数−公休上限））にも使われます。</div>
+      <div style="font-size:12px;min-height:18px;margin-top:6px;" id="limit-save-msg"></div>
     </div>
     <div class="sec-label" style="margin-bottom:10px;margin-top:1.5rem;">希望休申請設定</div>
     <div class="cfg-block">
@@ -485,18 +500,19 @@
     <div class="sec-label" style="margin-bottom:10px;margin-top:1.5rem;">年末年始設定</div>
     <div class="cfg-block">
       <div class="block-title">年末年始休暇</div>
-      <div class="ny-period" id="ny-period-display">12/31 〜 1/4（6日間）</div>
+      <div class="ny-period" id="ny-period-display">12/31 〜 1/4（5日間）</div>
       <div style="display:flex;gap:8px;margin-bottom:10px;">
-        <div style="flex:1;"><div style="font-size:11px;color:#888;margin-bottom:4px;">開始年（12月）</div><input type="number" id="ny-start-year" value="2025" style="width:100%;padding:7px 10px;font-size:13px;font-family:'DM Mono',monospace;border:0.5px solid #ccc;border-radius:8px;background:#eee;color:#1a1a1a;" oninput="updateNyDisplay()" /></div>
+        <div style="flex:1;"><div style="font-size:11px;color:#888;margin-bottom:4px;">開始年（12月）</div><input type="number" id="ny-start-year" value="" placeholder="例：2026" style="width:100%;padding:7px 10px;font-size:13px;font-family:'DM Mono',monospace;border:0.5px solid #ccc;border-radius:8px;background:#eee;color:#1a1a1a;" oninput="updateNyDisplay()" /></div>
         <div style="flex:1;"><div style="font-size:11px;color:#888;margin-bottom:4px;">12月の開始日</div><input type="number" id="ny-dec-start" value="31" min="28" max="31" style="width:100%;padding:7px 10px;font-size:13px;font-family:'DM Mono',monospace;border:0.5px solid #ccc;border-radius:8px;background:#eee;color:#1a1a1a;" oninput="updateNyDisplay()" /></div>
         <div style="flex:1;"><div style="font-size:11px;color:#888;margin-bottom:4px;">1月の終了日</div><input type="number" id="ny-jan-end" value="4" min="1" max="7" style="width:100%;padding:7px 10px;font-size:13px;font-family:'DM Mono',monospace;border:0.5px solid #ccc;border-radius:8px;background:#eee;color:#1a1a1a;" oninput="updateNyDisplay()" /></div>
       </div>
       <button class="ny-apply-btn" onclick="applyNewyear()">全スタッフに年末年始を一括適用する</button>
       <div class="ok-msg" id="ny-ok"></div>
     </div>
-    <div class="sec-label" style="margin-bottom:10px;margin-top:1.5rem;">オーナーパスワード変更</div>
+    <div class="sec-label" style="margin-bottom:10px;margin-top:1.5rem;">オーナーパスワード変更（10文字以上）</div>
     <div class="card" style="padding:1.25rem;">
-      <input class="fi" type="password" id="new-owner-pw" placeholder="新しいパスワード" style="margin-bottom:10px;" />
+      <input class="fi" type="password" id="old-owner-pw" placeholder="現在のパスワード" autocomplete="current-password" style="margin-bottom:10px;" />
+      <input class="fi" type="password" id="new-owner-pw" placeholder="新しいパスワード（10文字以上）" autocomplete="new-password" style="margin-bottom:10px;" />
       <button class="btn-p btn-sm" onclick="changeOwnerPw()">変更する</button>
       <div class="ok-msg" id="pw-ok"></div>
     </div>
@@ -511,20 +527,8 @@
       <button onclick="confirmResetData()" style="width:100%;padding:11px;font-size:13px;font-weight:600;background:#FCEBEB;color:#A32D2D;border:1px solid #F7C1C1;border-radius:10px;cursor:pointer;margin-bottom:6px;">選択した月のデータを削除する</button>
       <div id="reset-ok" style="font-size:12px;min-height:18px;"></div>
     </div>
-    <div class="sec-label" style="margin-bottom:10px;margin-top:1.5rem;">Supabase接続</div>
-    <div class="card" style="padding:1.25rem;">
-      <div style="font-size:12px;color:#888;background:#f5f5f0;border-radius:8px;padding:10px 12px;margin-bottom:12px;line-height:1.6;">接続するとデータがクラウドに保存され、複数端末でリアルタイム同期されます。</div>
-      <div style="font-size:11px;font-weight:600;letter-spacing:.06em;color:#888;margin-bottom:6px;">PROJECT URL</div>
-      <input class="fi" id="sb-url" placeholder="https://xxxx.supabase.co" style="margin-bottom:12px;" />
-      <div style="font-size:11px;font-weight:600;letter-spacing:.06em;color:#888;margin-bottom:6px;">ANON KEY</div>
-      <input class="fi" id="sb-key" placeholder="eyJhbGci..." style="margin-bottom:12px;" />
-      <button class="btn-p" style="width:100%;margin-bottom:8px;" onclick="connectSupabase()">保存して接続</button>
-      <div class="ok-msg" id="sb-ok"></div>
-      <div id="sb-init-area" style="display:none;margin-top:12px;border-top:0.5px solid #e5e5e0;padding-top:12px;">
-        <button onclick="saveInitialData()" style="width:100%;padding:11px;font-size:13px;font-weight:600;background:#1D9E75;color:#fff;border:none;border-radius:10px;cursor:pointer;margin-bottom:6px;">スタッフ初期データをSupabaseに保存</button>
-        <div class="ok-msg" id="sb-init-ok"></div>
-      </div>
-    </div>
+    <div class="sec-label" style="margin-bottom:10px;margin-top:1.5rem;">接続</div>
+    <div class="card" style="padding:1.25rem;font-size:12px;color:#888;line-height:1.7;">接続先は固定です（手入力・初期データの一括保存は廃止しました）。</div>
   </div>
 
   <!-- 希望休申請（スタッフ用） -->
@@ -634,6 +638,24 @@ function calcOtForDay(v, mon){
   return {otH, otPay};
 }
 
+// ── 時給（アルバイト）の計算（R07・オーナー決裁＝A案）──
+// 分単位で計算し、1日ごとに最後に1回だけ四捨五入する。〜8時間は×1.0、8時間超は×1.25。画面・Excel・集計はすべてこの関数を使う
+function workMinutes(start,end,brk){
+  const [sh,sm]=(start||DS).split(':').map(Number);
+  const [eh,em]=(end||DE).split(':').map(Number);
+  return (eh*60+em)-(sh*60+sm)-(brk!==undefined&&brk!==null?brk:60);
+}
+function hourlyPayFromMin(wage,wMin){
+  if(!(wMin>0))return 0;
+  return Math.round(wage*(Math.min(wMin,480)+1.25*Math.max(wMin-480,0))/60);
+}
+// 勤務（cielo・glam）で、休憩を引いた勤務時間が0以下になる保存は拒否する（休憩が勤務時間以上、または終了が開始より前）
+const BAD_WORK_MSG='勤務時間が0以下になるため保存できません（休憩が勤務時間以上、または終了が開始より前です）';
+function badWorkTime(type,start,end,brk){
+  if(!(type==='cielo'||type==='glam'))return false;
+  return !(workMinutes(start,end,brk)>0);
+}
+
 function calcMonthlyOt(staffId, mk){
   const r   = getR(staffId);
   const mon = monthSalaryOf(staffId, mk);
@@ -655,42 +677,37 @@ const NON_WORK=['off','summer','newyear','absent'];
 // =============================================
 // アプリ状態
 // =============================================
-let ownerPw = 'owner1234';
-let offLimit = 9;
-// ★ 2026-08-20: cielo-color → cielo-slip プロジェクトへ移行
-const SB_URL = 'https://wrxpulxxppdrxkkjgvrm.supabase.co';
-const SB_KEY = 'sb_publishable_vF9FUMNzkgpSe8Ex0QAGQg_AeT6e96F';
-let sbUrl = SB_URL, sbKey = SB_KEY, sbConnected = false;
+let offLimit = 9;               // 全体の公休上限（社員・個人事業主は全員これ）。null＝制限なし。サーバーの wish_settings.offLimit が正
+let hourlyOffLimits = {};       // アルバイトだけ個別に変えられる上限 {スタッフID: 日数}。無ければ全体の設定に従う
+// 設定（サーバーの wish_settings）を画面の変数へ反映
+function applyWishSettings(){
+  if('offLimit' in wishSettings){const v=wishSettings.offLimit;offLimit=(v===null)?null:(Number.isInteger(v)&&v>=0&&v<=31?v:9);}
+  const h=wishSettings.hourlyOffLimits;
+  hourlyOffLimits={};
+  if(h&&typeof h==='object'){Object.entries(h).forEach(([k,v])=>{if(Number.isInteger(v)&&v>=0&&v<=31)hourlyOffLimits[k]=v;});}
+}
+// そのスタッフに適用する公休上限（アルバイトで個別設定があればそれ、なければ全体）
+function offLimitOf(id){
+  const st=staff.find(x=>x.id===id);
+  if(st&&st.isHourly&&Object.prototype.hasOwnProperty.call(hourlyOffLimits,id))return hourlyOffLimits[id];
+  return offLimit;
+}
+function curOffLimit(){return offLimitOf(S.selStaff?S.selStaff.id:S.role);}
+// v3: 接続先は下の CONFIG（通信層）だけ。本番URLなら起動を拒否する
+let sbConnected = false;
 
-let stylists = [
-  {id:'st1', name:'小寺',   store:'cielo', days:[1,1,1,1,1,0,0], holiday:1},
-  {id:'st2', name:'佐藤',   store:'cielo', days:[1,1,1,1,1,0,0], holiday:1},
-  {id:'st3', name:'田部',   store:'cielo', days:[1,0,1,0,1,1,0], holiday:1},
-  {id:'st4', name:'伊藤',   store:'cielo', days:[1,1,0,1,1,0,0], holiday:1},
-  {id:'st5', name:'武塚',   store:'cielo', days:[1,1,1,1,1,0,0], holiday:1},
-  {id:'st6', name:'小山',   store:'cielo', days:[1,0,1,1,1,1,0], holiday:1},
-  {id:'st7', name:'野田',   store:'cielo', days:[1,1,1,0,1,0,0], holiday:1},
-  {id:'st8', name:'小笠原', store:'cielo', days:[0,1,1,1,1,1,0], holiday:1},
-  {id:'st9', name:'上野',   store:'glam',  days:[1,1,1,1,1,0,0], holiday:1},
-  {id:'st10',name:'岩上',   store:'glam',  days:[1,1,1,1,1,0,0], holiday:1},
-  {id:'st11',name:'栗原',   store:'glam',  days:[1,0,1,1,1,1,0], holiday:1},
-  {id:'st12',name:'長澤',   store:'glam',  days:[1,1,1,0,1,0,0], holiday:1},
-];
+let stylists = [];   // サーバーから取得した一覧のみ（空なら空のまま。初期見本は使わない）
 
 let S_stylistStore = 'cielo';
 
-let staff = [
-  {id:'s1', name:'長',   pin:'1111', leave:false, isHourly:false, hourlyWage:1200, defaultStart:'10:00', defaultEnd:'19:30', transport:10590},
-  {id:'s2', name:'濱田', pin:'2222', leave:false, isHourly:false, hourlyWage:1200, defaultStart:'10:00', defaultEnd:'19:30', transport:15160},
-  {id:'s3', name:'小林', pin:'3333', leave:false, isHourly:false, hourlyWage:1200, defaultStart:'10:00', defaultEnd:'19:30', transport:19190},
-  {id:'s4', name:'門口', pin:'4444', leave:false, isHourly:false, hourlyWage:1200, defaultStart:'10:00', defaultEnd:'19:30', transport: 8400},
-];
-let salary = {s1:210000, s2:210000, s3:210000, s4:210000};
+let staff = [];            // ログイン前は『名前だけ』（pin_tc_list_staff）。ログイン後は本人の分（pin_tc_load_mine）
+let salary = {};
+let staffTypeHist = {};   // 雇用形態の履歴（オーナーだけ読める。サーバーの設定 staff_type_history）{スタッフID:[{from,type,amount}]}
 let rec = {};
 let holSetMonths = {};
 
 let S = {
-  role: null, pin: '', selStaff: null,
+  role: null, pin: '', selStaff: null, token: null, tmpPin: '', busy: false,
   calMonth: new Date(), attMonth: new Date(), salMonth: new Date(),
   attStaff: 's1', editDay: null, attEditDay: null,
   sessionTimer: null, sessionLeft: SESSION_SEC,
@@ -731,7 +748,7 @@ function getR(id){return rec[id]||(rec[id]={});}
 function mKey(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');}
 function dKey(m,d){return mKey(m)+'-'+String(d).padStart(2,'0');}
 function countOffInHolData(){return Object.values(S.holData).filter(t=>t==='off').length;}
-function isOffLimitReached(){return offLimit!==null&&countOffInHolData()>=offLimit;}
+function isOffLimitReached(){const L=curOffLimit();return L!==null&&countOffInHolData()>=L;}
 
 // スタッフの所定時間を取得（個人設定があればそれを使用、なければDS/DE）
 function getStaffDefault(staffObj, field){
@@ -741,160 +758,274 @@ function getStaffDefault(staffObj, field){
 }
 
 // =============================================
-// Supabase
+// 通信層（個人PIN方式：窓口関数 pin_* だけを呼ぶ）
 // =============================================
-async function connectSupabase(){
-  sbUrl=document.getElementById('sb-url').value.trim();
-  sbKey=document.getElementById('sb-key').value.trim();
-  if(!sbUrl||!sbKey){document.getElementById('sb-ok').style.color='#E24B4A';document.getElementById('sb-ok').textContent='URLとKeyを入力してください';return;}
-  try{
-    const res=await fetch(sbUrl+'/rest/v1/tc_staff?select=id&limit=1',{headers:{'apikey':sbKey,'Authorization':'Bearer '+sbKey}});
-    if(res.ok){
-      localStorage.setItem('tc_sb_url', sbUrl);
-      localStorage.setItem('tc_sb_key', sbKey);
-      sbConnected=true;
-      document.getElementById('sb-ok').style.color='#1D9E75';
-      document.getElementById('sb-ok').textContent='✓ 接続しました';
-      document.getElementById('sb-dot').className='sb-dot on';
-      document.getElementById('sb-status-bar').className='sb-status connected';
-      document.getElementById('sb-status-text').textContent='Supabase 接続中（データはクラウドに保存されます）';
-      document.getElementById('sb-init-area').style.display='block';
-      await loadFromSupabase();
-    } else { throw new Error('接続失敗'); }
-  } catch(e){
-    document.getElementById('sb-ok').style.color='#E24B4A';
-    document.getElementById('sb-ok').textContent='接続できませんでした。URLとKeyを確認してください。';
-  }
-}
+const CONFIG = {
+  SUPABASE_URL: 'https://wrxpulxxppdrxkkjgvrm.supabase.co',
+  SUPABASE_KEY: 'sb_publishable_vF9FUMNzkgpSe8Ex0QAGQg_AeT6e96F',  // 公開キー
+  PROD_REFS: [],
+  IS_TEST: false
+};
+function cfgIsProd(){return CONFIG.PROD_REFS.some(r=>CONFIG.SUPABASE_URL.includes(r));}
 
-async function sbFetch(path,opts={}){
-  const {headers:extraHeaders,...restOpts}=opts;
-  const res=await fetch(sbUrl+'/rest/v1/'+path,{
-    ...restOpts,
-    headers:{'apikey':sbKey,'Authorization':'Bearer '+sbKey,'Content-Type':'application/json',...(extraHeaders||{})}
-  });
-  if(!res.ok)throw new Error(await res.text());
-  const text=await res.text();
-  return text?JSON.parse(text):[];
-}
+class ApiError extends Error{constructor(reason,data){super(reason);this.reason=reason;this.data=data||{};}}
 
-async function loadFromSupabase(){
+async function rpc(name,args){
+  if(cfgIsProd())throw new ApiError('config_prod');
+  if(typeof navigator!=='undefined'&&navigator.onLine===false)throw new ApiError('network');   // 端末が明らかにオフライン：通信を試さず、すぐ『通信できません』を出す（VPN中などで通信が待たされるのを避ける）
+  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),20000);   // 20秒で打ち切る（通信が止まったまま画面が固まらないように）
+  let slowShown=false;const slowTimer=setTimeout(()=>{slowShown=true;tcBanner('通信に時間がかかっています。電波の状態を確認してください','err');},5000);   // 5秒たっても応答がない時は、反応していないように見えないよう知らせる
+  let res,text;
   try{
-    const staffData=await sbFetch('tc_staff?select=*&order=created_at');
-    staff=staffData.map(s=>({
-      id:s.id, name:s.name, pin:s.pin, leave:s.leave||false, status:s.leave?'leave':'active',
-      isHourly:s.is_hourly||false, hourlyWage:s.hourly_wage||1200,
-      defaultStart:s.default_start||'10:00', defaultEnd:s.default_end||'19:30',
-      transport:s.transport||0
-    }));
-    staffData.forEach(s=>{salary[s.id]=s.salary||210000;});
-    const recs=await sbFetch('tc_records?select=*');
-    rec={};
-    recs.forEach(r=>{
-      if(!rec[r.staff_id])rec[r.staff_id]={};
-      rec[r.staff_id][r.date]={
-        type:r.type, start:r.start_time, end:r.end_time,
-        reason:r.reason||'', timeReason:r.time_reason||'',
-        break:r.break_minutes!==undefined&&r.break_minutes!==null?r.break_minutes:60,
-        confirmed:r.confirmed||false
-      };
-    });
-    try{
-      const settings=await sbFetch('tc_settings?select=*');
-      settings.forEach(s=>{
-        if(s.key==='owner_pw') ownerPw=s.value;
-        if(s.key==='staff_status'){
-          try{applyStaffStatusMap(JSON.parse(s.value));}catch(e){}
-        }
-        if(s.key==='wish_settings'){
-          try{Object.assign(wishSettings,JSON.parse(s.value));}catch(e){}
-        }
-        if(s.key==='staff_type_history'){
-          try{staffTypeHist=JSON.parse(s.value)||{};}catch(e){}
-        }
-      });
-    } catch(e){}
-    try{
-      const stData=await sbFetch('tc_stylists?select=*&order=created_at');
-      if(stData&&stData.length>0){
-        stylists=stData.map(s=>({id:s.id, name:s.name, store:s.store, days:s.days||[1,1,1,1,1,0,0], holiday:s.holiday||0}));
-      }
-    } catch(e){}
-    // 希望休データをSupabaseから読み込む
-    try{
-      const wishRows=await sbFetch('tc_wish?select=*');
-      wishData={};
-      wishRows.forEach(w=>{
-        if(!wishData[w.staff_id])wishData[w.staff_id]={};
-        wishData[w.staff_id][w.month]={regular:w.regular||[], priority:w.priority||[], summer:w.summer||[]};
-      });
-    } catch(e){}
-    if(S.role && S.role!=='owner'){
-      const currentStaff=staff.find(x=>x.id===S.role);
-      if(currentStaff){ renderMyPage(); }
-    }
-    renderTop();
-  } catch(e){console.error('Supabase load error:',e);}
-}
-
-async function sbSaveRecord(staffId,date,data){
-  if(!sbConnected)return;
-  try{
-    const res=await fetch(sbUrl+'/rest/v1/tc_records?on_conflict=staff_id,date',{
+    res=await fetch(CONFIG.SUPABASE_URL+'/rest/v1/rpc/'+name,{
       method:'POST',
-      headers:{'apikey':sbKey,'Authorization':'Bearer '+sbKey,'Content-Type':'application/json','Prefer':'resolution=merge-duplicates'},
-      body:JSON.stringify({
-        staff_id:staffId, date, type:data.type,
-        start_time:data.start||DS, end_time:data.end||DE,
-        reason:data.reason||'', time_reason:data.timeReason||'',
-        break_minutes:data.break!==undefined?data.break:60,
-        confirmed:data.confirmed||false
-      })
+      headers:{'apikey':CONFIG.SUPABASE_KEY,'Authorization':'Bearer '+CONFIG.SUPABASE_KEY,'Content-Type':'application/json'},
+      body:JSON.stringify(args||{}),signal:ctl.signal
     });
-    if(!res.ok){const t=await res.text();console.error('save error:',t);}
-  } catch(e){console.error('save error:',e);}
+    text=await res.text();
+  }catch(e){throw new ApiError(ctl.signal.aborted?'timeout':'network');}finally{clearTimeout(timer);clearTimeout(slowTimer);if(slowShown){const b=document.getElementById('tc-banner');if(b&&b.textContent==='通信に時間がかかっています。電波の状態を確認してください')b.style.display='none';}}   // 20秒で打ち切った場合は、サーバーで完了している可能性があるので network と区別する
+  let j=null;
+  try{j=text?JSON.parse(text):null;}catch(e){}
+  if(!res.ok)throw new ApiError('http_'+res.status,{body:text.slice(0,200)});
+  return j;
 }
-
-async function sbDeleteRecord(staffId,date){
-  if(!sbConnected)return;
-  try{
-    await fetch(sbUrl+'/rest/v1/tc_records?staff_id=eq.'+staffId+'&date=eq.'+date,{
-      method:'DELETE',
-      headers:{'apikey':sbKey,'Authorization':'Bearer '+sbKey,'Content-Type':'application/json'}
-    });
-  } catch(e){console.error('delete error:',e);}
-}
-
-async function saveInitialData(){
-  const msg=document.getElementById('sb-init-ok');
-  msg.style.color='#888'; msg.textContent='保存中...';
-  try{
-    const existing=await sbFetch('tc_staff?select=id');
-    for(const ex of existing){ await sbFetch('tc_staff?id=eq.'+ex.id,{method:'DELETE'}); }
-    for(const s of staff){
-      await sbFetch('tc_staff',{
-        method:'POST',
-        headers:{'Prefer':'return=representation'},
-        body:JSON.stringify({
-          name:s.name, pin:s.pin, leave:s.leave||false, salary:salary[s.id]||210000,
-          is_hourly:s.isHourly||false, hourly_wage:s.hourlyWage||1200,
-          default_start:s.defaultStart||'10:00', default_end:s.defaultEnd||'19:30',
-          transport:s.transport||0
-        })
-      });
-    }
-    await sbFetch('tc_settings',{method:'POST',headers:{'Prefer':'resolution=merge-duplicates'},body:JSON.stringify({key:'owner_pw', value:ownerPw})});
-    msg.style.color='#1D9E75';
-    msg.textContent='✓ '+staff.length+'名のスタッフデータを保存しました';
-    for(const s of stylists){
-      await sbFetch('tc_stylists',{method:'POST',headers:{'Prefer':'resolution=merge-duplicates'},body:JSON.stringify({id:s.id,name:s.name,store:s.store,days:s.days,holiday:s.holiday||0})});
-    }
-    await loadFromSupabase();
-    renderTop();
-  } catch(e){
-    msg.style.color='#E24B4A';
-    msg.textContent='保存に失敗しました: '+e.message;
+// {ok:false,reason} を例外にそろえる。ログイン切れ・仮PINのままの業務操作は共通処理へ
+async function api(name,args){
+  const tok=S.token;   // 要求を出した時点のログイン。応答が届いた時にログインが変わっていたら、その応答は使わない
+  let j;
+  const isWrite=/^pin_tc_(?!owner_load$|load_mine$|list_staff$|login$)/.test(name);   // 取得・ログイン以外は書込み系として数える
+  if(isWrite){dataGen++;pendingWrites.set(tok,pendingFor(tok)+1);}
+  try{j=await rpc(name,args);}
+  catch(e){if(S.token!==tok)throw new ApiError('stale');throw e;}   // 待っている間にログインが変わった後の通信エラー（timeout・network）も、古い処理として扱う
+  finally{if(isWrite){const n=pendingFor(tok)-1;if(n>0)pendingWrites.set(tok,n);else pendingWrites.delete(tok);dataGen++;}}
+  if(S.token!==tok)throw new ApiError('stale');
+  if(j&&!Array.isArray(j)&&j.ok===false){
+    if(j.reason==='session_invalid')sessionLost();
+    else if(j.reason==='must_change_pin'&&S.token)openForcedPinChange();
+    throw new ApiError(j.reason||'unknown',j);
   }
+  return j;
+}
+function errText(e){
+  const r=e&&e.reason;
+  if(r==='network')return '通信できませんでした。電波の状態を確認して、もう一度お試しください';
+  if(r==='write_pending')return '保存の通信中です。終わってから、もう一度月を選び直してください';
+  if(r==='superseded')return '取得の途中で保存などが入ったため、取得した内容は使いませんでした。もう一度、月を選び直してください';
+  if(r==='stale')return 'ログイン状態が変わったため、この操作の結果は画面に反映していません。必要なら、もう一度操作してください';
+  if(r==='timeout')return '通信が遅れ、結果を確認できませんでした。操作が完了している可能性があります。画面を確認してから、もう一度お試しください（PIN・パスワードを変更した操作なら、新しいもので入れるか試してください）';
+  if(r==='config_prod')return '接続先の設定が正しくないため停止しています';
+  if(r==='invalid_credentials')return '名前またはPINが違います';
+  if(r==='locked'){
+    const t=e.data&&e.data.locked_until?new Date(e.data.locked_until):null;
+    return '入力の間違いが続いたため、一時的に停止しています'+(t&&!isNaN(t)?'（'+t.toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})+'ごろまで）':'');
+  }
+  if(r==='session_invalid')return 'ログインの有効期限が切れました。もう一度ログインしてください';
+  if(r==='must_change_pin')return 'はじめにPINの変更が必要です';
+  if(r==='invalid_new_pin')return '新しいPINは4〜10桁の数字で入力してください';
+  if(r==='weak_pin')return 'このPINは使えません。別の数字にしてください';
+  if(r==='same_pin')return '今のPINと同じです。別のPINにしてください';
+  if(r==='invalid_input')return '入力内容が正しくありません';
+  if(r==='name_exists')return '同じ名前のスタッフがすでにいます';
+  if(r==='not_found')return '対象が見つかりません（すでに削除された可能性があります）';
+  if(r==='staff_left')return '休職・退職中のスタッフには設定できません';
+  if(r==='inactive')return 'このスタッフのログインは無効になっています';
+  if(r==='invalid_new_password')return '新しいパスワードは10文字以上で入力してください';
+  if(r==='same_password')return '今のパスワードと同じです。別のパスワードにしてください';
+  if(r&&r.startsWith('http_'))return '通信エラーです（'+r+'）';
+  return '失敗しました（'+(r||'不明')+'）';
+}
+function tcBanner(msg,kind){
+  let el=document.getElementById('tc-banner');
+  if(!el){el=document.createElement('div');el.id='tc-banner';el.style.cssText='position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:9999;max-width:92vw;padding:10px 14px;border-radius:10px;font-size:13px;font-weight:600;box-shadow:0 2px 10px rgba(0,0,0,.15);';document.body.appendChild(el);}
+  el.style.background=kind==='ok'?'#EAF3DE':'#FCEBEB';el.style.color=kind==='ok'?'#3B6D11':'#A32D2D';el.style.border='1px solid '+(kind==='ok'?'#C0DD97':'#F7C1C1');
+  el.textContent=msg;el.style.display='block';
+  clearTimeout(tcBanner._t);tcBanner._t=setTimeout(()=>{el.style.display='none';},kind==='ok'?2500:7000);
+}
+function sessionLost(){
+  if(!S.token)return;
+  S.token=null;
+  tcBanner('ログインの有効期限が切れました。もう一度ログインしてください','err');
+  doLogout(true);
+}
+function setSbStatus(ok){
+  sbConnected=!!ok;
+  const el=document.getElementById('sb-status-bar'),dot=document.getElementById('sb-dot'),text=document.getElementById('sb-status-text');
+  if(!el||!dot||!text)return;
+  if(ok){el.className='sb-status connected';dot.className='sb-dot on';text.textContent='接続中';}
+  else{el.className='sb-status disconnected';dot.className='sb-dot off';text.textContent='接続できません';}
+}
+function updateSbStatus(){setSbStatus(sbConnected);}
+
+function ymd(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+// 読み込む範囲：当月を中心に 前5か月〜後6か月（サーバーの上限は400日）
+function loadWindow(d){return [new Date(d.getFullYear(),d.getMonth()-5,1),new Date(d.getFullYear(),d.getMonth()+7,0)];}
+let loadedWin=null;
+const pendingWrites=new Map();   // ログインごとの、通信中の書込み件数（書込みの最中に出した取得は、保存前の値を返すことがあるため、書込み中は取得を始めない・集計しない）
+function pendingFor(t){return pendingWrites.get(t)||0;}
+let dataGen=0;   // 書込み系の通信の開始・終了ごとに増える。取得の応答が届いた時に値が変わっていたら、その取得結果は使わない（書込み前に出した古い取得が、保存後に届いて上書きしないように）
+let dataUnsure=false;   // 保存の失敗後に最新の勤怠を取り直せなかった状態（このとき、画面の勤怠は実際の保存内容と違う可能性がある）
+// その月の勤怠をサーバーから取得できているか（取得できていない月は、給与の集計・Excel出力をしない）
+function monthReady(d){
+  if(!loadedWin||dataUnsure||pendingFor(S.token)>0)return false;   // 保存の通信中は、楽観的に書き換えた画面の値を集計しない
+  const a=ymd(new Date(d.getFullYear(),d.getMonth(),1)),b=ymd(new Date(d.getFullYear(),d.getMonth()+1,0));
+  return a>=loadedWin[0]&&b<=loadedWin[1];
+}
+// 保存に失敗したら、画面上の記録を変更前に戻す（サーバーにない勤怠を表示し続けない）
+function unknownResult(e){return !!(e&&(e.reason==='timeout'||e.reason==='network'));}   // 通信が切れただけで、サーバーでは完了している可能性がある
+function revertRec(r,key,snap){if(snap===undefined)delete r[key];else r[key]=snap;}
+
+// オーナーログイン後：全員の名簿・勤怠・希望休・設定・スタイリスト（PINとパスワードは返ってこない）
+async function loadOwner(center){
+  const [f,t]=loadWindow(center||new Date());
+  if(pendingFor(S.token)>0)throw new ApiError('write_pending');
+  const g0=dataGen;
+  const j=await api('pin_tc_owner_load',{p_session_token:S.token,p_date_from:ymd(f),p_date_to:ymd(t)});
+  if(dataGen!==g0)throw new ApiError('superseded');   // 取得中に保存などが入った：この取得結果は古い可能性があるので使わない
+  const old=rec;
+  staff=(j.staff||[]).map(x=>({id:x.id,name:x.name,pin:'',leave:!!x.leave,status:x.leave?'leave':'active',isHourly:!!x.is_hourly,
+    hourlyWage:Number(x.hourly_wage)||1200,defaultStart:x.default_start||'10:00',defaultEnd:x.default_end||'19:30',transport:Number(x.transport)||0}));
+  salary={};(j.staff||[]).forEach(x=>{salary[x.id]=x.salary!==null&&x.salary!==undefined?Number(x.salary):210000;});
+  rec={};
+  Object.entries(old||{}).forEach(([sid,days])=>{
+    if(!staff.some(x=>x.id===sid))return;
+    Object.entries(days).forEach(([k,v])=>{if(k<ymd(f)||k>ymd(t)){(rec[sid]=rec[sid]||{})[k]=v;}});
+  });
+  (j.records||[]).forEach(r=>{
+    (rec[r.staff_id]=rec[r.staff_id]||{})[r.date]={type:r.type,start:r.start_time,end:r.end_time,reason:r.reason||'',timeReason:r.time_reason||'',
+      break:r.break_minutes!==undefined&&r.break_minutes!==null?r.break_minutes:60,confirmed:r.confirmed||false};
+  });
+  wishData={};
+  (j.wish||[]).forEach(w=>{(wishData[w.staff_id]=wishData[w.staff_id]||{})[w.month]={regular:w.regular||[],priority:w.priority||[],summer:w.summer||[]};});
+  const st=j.settings||{};
+  if(st.wish_settings){try{Object.assign(wishSettings,JSON.parse(st.wish_settings));}catch(e){}}
+  applyWishSettings();
+  if(st.staff_status){try{applyStaffStatusMap(JSON.parse(st.staff_status));}catch(e){}}
+  staffTypeHist={};
+  if(st.staff_type_history){try{staffTypeHist=sanitizeTypeHist(JSON.parse(st.staff_type_history));}catch(e){}}
+  if(Array.isArray(j.stylists))stylists=j.stylists.map(y=>({id:y.id,name:y.name,store:y.store,days:y.days||[1,1,1,1,1,0,0],holiday:y.holiday||0}));
+  loadedWin=[ymd(f),ymd(t)];dataUnsure=false;
+  wishSaved={};(j.wish||[]).forEach(w=>{wishSaved[w.staff_id+'|'+w.month]=wishSig(w);});
+}
+function renderOwnerCurrent(){
+  const on=document.querySelector('.scr.on');if(!on)return;
+  const fn={att:renderAtt,salary:renderSalary,stylist:renderStylistPage,wari:renderWariPage,wishview:renderWishView,cfg:renderCfg}[on.id.replace('scr-','')];
+  if(fn)fn();
+}
+
+// ログイン前：名前の一覧だけ
+async function loadPublicStaff(){
+  try{
+    const rows=await api('pin_tc_list_staff',{});
+    staff=(rows||[]).map(r=>({id:r.id,name:r.name,leave:false,status:'active',isHourly:false,hourlyWage:1200,defaultStart:'10:00',defaultEnd:'19:30',transport:0}));
+    setSbStatus(true);
+  }catch(e){
+    if(e&&e.reason==='stale')return;   // 読込中にログインが変わった：ログイン後の名簿を空にしない
+    if(S.token)return;
+    staff=[];setSbStatus(false);
+  }
+  renderTop();
+}
+// 本人ログイン後：自分の名簿・勤怠・希望休・公開設定
+async function loadMine(center){
+  const [f,t]=loadWindow(center||new Date());
+  if(pendingFor(S.token)>0)throw new ApiError('write_pending');
+  const g0=dataGen;
+  const j=await api('pin_tc_load_mine',{p_session_token:S.token,p_date_from:ymd(f),p_date_to:ymd(t)});
+  if(dataGen!==g0)throw new ApiError('superseded');
+  const p=j.profile;
+  staff=[{id:p.id,name:p.name,pin:'',leave:false,status:'active',isHourly:!!p.is_hourly,hourlyWage:1200,
+    defaultStart:p.default_start||'10:00',defaultEnd:p.default_end||'19:30',transport:p.transport||0}];
+  const keep={};
+  Object.entries(rec[p.id]||{}).forEach(([k,v])=>{if(k<ymd(f)||k>ymd(t))keep[k]=v;});
+  rec={};rec[p.id]=keep;
+  (j.records||[]).forEach(r=>{
+    rec[p.id][r.date]={type:r.type,start:r.start_time,end:r.end_time,reason:r.reason||'',timeReason:r.time_reason||'',
+      break:r.break_minutes!==undefined&&r.break_minutes!==null?r.break_minutes:60,confirmed:r.confirmed||false};
+  });
+  wishData={};wishData[p.id]={};
+  (j.wish||[]).forEach(w=>{wishData[p.id][w.month]={regular:w.regular||[],priority:w.priority||[],summer:w.summer||[]};});
+  if(j.wish_settings){try{Object.assign(wishSettings,JSON.parse(j.wish_settings));}catch(e){}}
+  applyWishSettings();
+  loadedWin=[ymd(f),ymd(t)];dataUnsure=false;
+  wishSaved={};(j.wish||[]).forEach(w=>{wishSaved[p.id+'|'+w.month]=wishSig(w);});
+  return p;
+}
+async function ensureMonthLoaded(d){
+  if(!S.token)return;
+  const a=ymd(new Date(d.getFullYear(),d.getMonth(),1)),b=ymd(new Date(d.getFullYear(),d.getMonth()+1,0));
+  if(!dataUnsure&&loadedWin&&a>=loadedWin[0]&&b<=loadedWin[1])return;   // 未確認状態のときは、取得済みの月でも取り直す
+  try{if(S.role==='owner')await loadOwner(d);else await loadMine(d);}catch(e){if(!(e&&e.reason==='stale'))tcBanner(errText(e),'err');}
+}
+
+// 保存の失敗：理由を出し、画面を『サーバーの実際の内容』に戻す（成功したように見せない）
+let _saveFailShown=false;
+let lastSaveState='';   // 直近の保存失敗の結果：'stale'（別のログインに移った＝何もしない）／'refreshed'（取り直せた＝サーバーの値が正）／'unsure'（取り直せない）
+async function saveFailed(e){
+  if(e&&(e.reason==='stale'||e.reason==='session_invalid'||e.reason==='must_change_pin'))return 'stale';   // 古い操作の失敗は、今の画面・データに一切触れない
+  const tok=S.token;
+  tcBanner('保存できませんでした：'+errText(e)+'　画面を最新の状態に戻します','err');
+  if(_saveFailShown){dataUnsure=true;return 'unsure';}   // 直前に取り直した直後の連続失敗：今回は取り直していないので、画面の値を信用せず未確認にする
+  _saveFailShown=true;
+  let st='refreshed';
+  dataUnsure=true;   // 取り直せるまでは、画面の値を信用しない（取り直しに成功すると loadOwner／loadMine が解除する）
+  try{
+    try{
+      if(S.token&&S.role==='owner'){await loadOwner(S.attMonth||new Date());if(S.token!==tok)return 'stale';renderOwnerCurrent();}
+      else if(S.token&&S.role){await loadMine(S.calMonth||new Date());if(S.token!==tok)return 'stale';renderMyPage();}
+    }catch(e2){
+      if(S.token!==tok||(e2&&e2.reason==='stale'))return 'stale';   // 取り直しの途中でログインが変わったら、新しい状態を触らない
+      dataUnsure=true;st='unsure';   // 取り直せなかった・取得中に別の保存が入った（superseded）：画面の値は信用しない
+      tcBanner('最新の勤怠を読み込めませんでした。通信を確認して、月を選び直してください。それまで給与の表示と出力は止めています','err');
+    }
+  }finally{setTimeout(()=>{_saveFailShown=false;},1500);}   // どの終わり方（途中のログアウトを含む）でも、抑制フラグを必ず戻す
+  return st;
+}
+// 編集を開いた時点の記録（保存前に店舗・区分ボタンが記録を書き換えるので、巻き戻しはこの値を使う）
+function takeSnap(sid,key){const r=getR(sid);S.editSnap={sid,key,tok:S.token,val:r[key]?Object.assign({},r[key]):undefined};}
+function snapFor(sid,key){const e=S.editSnap;if(e&&e.sid===sid&&e.key===key&&e.tok===S.token)return e.val;const r=getR(sid);return r[key]?Object.assign({},r[key]):undefined;}
+
+function recArgs(d){
+  return {p_type:d.type,p_start:d.start||DS,p_end:d.end||DE,p_reason:d.reason||'',p_time_reason:d.timeReason||'',
+          p_break:(d.break!==undefined&&d.break!==null)?d.break:60};
+}
+async function sbSaveRecord(staffId,date,data){
+  if(!S.token)return false;
+  const d=data||{};
+  try{
+    if(S.role==='owner')await api('pin_tc_owner_save_record',Object.assign({p_session_token:S.token,p_staff_id:staffId,p_date:date,p_confirmed:!!d.confirmed},recArgs(d)));
+    else await api('pin_tc_save_record',Object.assign({p_session_token:S.token,p_date:date,p_confirmed:false},recArgs(d)));
+    return true;
+  }catch(e){lastSaveState=await saveFailed(e);return false;}
+}
+async function sbDeleteRecord(staffId,date){
+  if(!S.token)return false;
+  try{
+    if(S.role==='owner')await api('pin_tc_owner_delete_record',{p_session_token:S.token,p_staff_id:staffId,p_date:date});
+    else await api('pin_tc_delete_record',{p_session_token:S.token,p_date:date});
+    return true;
+  }catch(e){lastSaveState=await saveFailed(e);return false;}
+}
+// まとめ保存。items=[{date,data}]。本人＝pin_tc_save_records_bulk（100件ずつ・各回は全件成功か全件失敗）／
+// オーナー＝専用の一括関数が無いため1件ずつ。戻り値 {ok, n}（n＝保存できた件数）。失敗時は理由を出して画面を最新に戻す
+async function saveRecordsBulk(staffId,items){
+  if(!S.token)return {ok:false,n:0};
+  let n=0;
+  try{
+    if(S.role==='owner'){
+      for(const it of items){
+        await api('pin_tc_owner_save_record',Object.assign({p_session_token:S.token,p_staff_id:staffId,p_date:it.date,p_confirmed:!!it.data.confirmed},recArgs(it.data)));
+        n++;
+      }
+    }else{
+      for(let i=0;i<items.length;i+=100){
+        const chunk=items.slice(i,i+100).map(it=>({date:it.date,type:it.data.type,start:it.data.start||DS,end:it.data.end||DE,
+          reason:it.data.reason||'',time_reason:it.data.timeReason||'',break:(it.data.break!==undefined&&it.data.break!==null)?it.data.break:60,confirmed:false}));
+        await api('pin_tc_save_records_bulk',{p_session_token:S.token,p_records:chunk});
+        n+=chunk.length;
+      }
+    }
+    return {ok:true,n};
+  }catch(e){const state=await saveFailed(e);return {ok:false,n,state,unknown:!!(e&&(e.reason==='timeout'||e.reason==='network'))};}   // unknown＝通信が切れただけで、サーバーでは保存できている可能性がある
 }
 
 
@@ -903,36 +1034,110 @@ async function saveInitialData(){
 // =============================================
 function renderTop(){
   const g=document.getElementById('top-staff-grid'); g.innerHTML='';
+  if(!sbConnected){
+    g.innerHTML='<div style="grid-column:1/-1;padding:16px;font-size:13px;color:#888;text-align:center;line-height:1.8;">通信できません。<br><button class="btn-p btn-sm" onclick="loadPublicStaff()">もう一度読み込む</button></div>';
+    return;
+  }
   staff.filter(s=>!isHiddenStaff(s)).forEach(s=>{
     const div=document.createElement('div');
-    div.className='staff-card'+(s.leave?' leave':'');
-    const r=getR(s.id);
-    const wDays=Object.values(r).filter(v=>v.type&&!NON_WORK.includes(v.type)).length;
-    div.innerHTML='<div class="av">'+s.name.slice(0,1)+'</div><div class="sn">'+s.name+'</div><div class="ss">'+(s.leave?'休職中':wDays+'日出勤')+'</div>';
-    if(!s.leave)div.onclick=()=>startPin(s);
+    div.className='staff-card';
+    div.innerHTML='<div class="av">'+esc(s.name.slice(0,1))+'</div><div class="sn">'+esc(s.name)+'</div><div class="ss">タップしてログイン</div>';
+    div.onclick=()=>startPin(s);
     g.appendChild(div);
   });
 }
+function esc(t){return String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 
 // =============================================
 // PIN入力
 // =============================================
 function startPin(s){S.selStaff=s;S.pin='';document.getElementById('pin-who').textContent=s.name;updateDots();document.getElementById('pin-err').textContent='';showScr('pin');}
-function pd(d){if(S.pin.length<4){S.pin+=d;updateDots();if(S.pin.length===4)checkPin();}}
-function pdel(){S.pin=S.pin.slice(0,-1);updateDots();}
-function updateDots(){document.querySelectorAll('.dot').forEach((d,i)=>d.className='dot'+(i<S.pin.length?' filled':''));}
-function checkPin(){
-  if(S.pin===S.selStaff.pin)afterPin();
-  else{document.getElementById('pin-err').textContent='PINが違います';S.pin='';setTimeout(updateDots,80);}
+function pd(d){if(S.busy)return;if(S.pin.length<10){S.pin+=d;updateDots();document.getElementById('pin-err').textContent='';}}
+function pdel(){if(S.busy)return;S.pin=S.pin.slice(0,-1);updateDots();}
+function updateDots(){
+  const box=document.getElementById('pin-dots');if(!box)return;
+  const n=Math.max(4,S.pin.length);let h='';
+  for(let i=0;i<n;i++)h+='<div class="dot'+(i<S.pin.length?' filled':'')+'"></div>';
+  box.innerHTML=h;
+}
+async function submitPin(){
+  if(S.busy)return;
+  const err=document.getElementById('pin-err');
+  if(S.pin.length<4){err.textContent='PINは4桁以上で入力してください';return;}
+  S.busy=true;err.style.color='';err.textContent='確認しています…';
+  try{
+    const j=await api('pin_tc_login',{p_staff_id:S.selStaff.id,p_pin:S.pin});
+    S.token=j.session_token;S.tmpPin=S.pin;S.pin='';updateDots();err.textContent='';
+    const myTok=S.token;
+    if(j.must_change){S.busy=false;openForcedPinChange();return;}
+    await enterAfterLogin();
+    if(S.token!==myTok)return;   // 待っている間にログアウト・別ログインがあった：その後の状態は、そちらの処理が管理する
+  }catch(e){
+    if(e&&e.reason==='stale')return;
+    S.pin='';updateDots();err.textContent=errText(e);
+  }
+  S.busy=false;
+}
+// ログイン成功後：自分のデータを読み、公休の確認へ
+async function enterAfterLogin(){
+  const tok=S.token;
+  try{
+    await loadMine(new Date());
+    if(S.token!==tok)return;
+    S.selStaff=staff[0];S.tmpPin='';
+    afterPin();
+  }catch(e){
+    if(S.token!==tok)return;   // 待っている間にログインが変わった：古い処理の後始末で、いまのログインを終わらせない
+    if(e&&e.reason==='must_change_pin')return;     // 強制変更画面へ移動済み
+    tcBanner(errText(e),'err');
+    doLogout();
+  }
 }
 function goTop(){S.selStaff=null;S.pin='';showScr('top');renderTop();}
+// 仮PINのまま：自分のPINに変更するまで他の画面へ進めない
+function openForcedPinChange(){
+  document.getElementById('pc-who').textContent=(S.selStaff&&S.selStaff.name)||'';
+  ['pc-new','pc-new2'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
+  document.getElementById('pc-err').textContent='';
+  showScr('pinchange');
+}
+async function submitForcedPinChange(){
+  if(S.busy)return;
+  const a=document.getElementById('pc-new').value,b=document.getElementById('pc-new2').value,err=document.getElementById('pc-err');
+  err.style.color='';
+  if(!/^[0-9]{4,10}$/.test(a)){err.textContent='4〜10桁の数字で入力してください';return;}
+  if(a==='1111'){err.textContent='このPINは使えません。別の数字にしてください';return;}
+  if(a!==b){err.textContent='2回の入力が一致しません';return;}
+  S.busy=true;err.textContent='変更しています…';
+  const tok=S.token;
+  try{
+    await api('pin_tc_change_pin',{p_session_token:tok,p_old_pin:S.tmpPin,p_new_pin:a,p_pin_length:a.length});
+    if(S.token!==tok)return;   // 待っている間にログインが変わった：古い処理は共有の欄・busy に触れない
+    S.tmpPin='';err.textContent='';
+    S.busy=false;
+    tcBanner('PINを変更しました。次回からこのPINでログインします','ok');
+    await enterAfterLogin();return;
+  }catch(e){
+    if(S.token!==tok)return;
+    if(e&&(e.reason==='timeout'||e.reason==='network')){S.busy=false;S.tmpPin='';credUnknown('PIN');return;}
+    err.textContent=errText(e);
+  }
+  S.busy=false;
+}
+// PIN・パスワードの変更が、結果不明（通信の遅れ・切断）のとき：変更済みかもしれない旧情報を再送しない（失敗回数に数えられロックにつながる）
+function credUnknown(what){
+  tcBanner(what+'を変更できたか確認できませんでした。いったんログアウトしました。新しいものでログインできるか試し、入れなければ元のものを使ってください','err');
+  doLogout();
+}
+function cancelForcedPinChange(){S.tmpPin='';doLogout();}
 function afterPin(){
   const now=new Date(),mk=mKey(now);
   const set=holSetMonths[S.selStaff.id]||[];
   if(set.includes(mk)){ loginStaff(S.selStaff); return; }
   const r=getR(S.selStaff.id);
   const offCount=Object.entries(r).filter(([k,v])=>k.startsWith(mk)&&v.type==='off').length;
-  if(offLimit!==null && offCount>=offLimit){
+  const _L=offLimitOf(S.selStaff.id);
+  if(_L!==null && offCount>=_L){
     if(!holSetMonths[S.selStaff.id])holSetMonths[S.selStaff.id]=[];
     holSetMonths[S.selStaff.id].push(mk);
     loginStaff(S.selStaff); return;
@@ -964,35 +1169,25 @@ function openHolidaySetup(mode,month){
 // =============================================
 async function resendMonthRecords(){
   const msg = document.getElementById('resend-msg');
-  if(!sbConnected){msg.style.color='#E24B4A';msg.textContent='Supabase未接続のため反映できません';return;}
+  if(!S.token){msg.style.color='#E24B4A';msg.textContent='ログインが切れています';return;}
+  if(!monthReady(S.calMonth)){msg.style.color='#E24B4A';msg.textContent='この月の保存内容が未確認です。先に月を選び直して取得してから、もう一度押してください';return;}   // 未確認の画面の値を、サーバーへ送り返さない
   msg.style.color='#888';msg.textContent='反映中...';
   const mk = mKey(S.calMonth);
   const r = getR(S.role);
   const entries = Object.entries(r).filter(([k])=>k.startsWith(mk));
   if(entries.length===0){msg.style.color='#888';msg.textContent='この月のデータがありません';return;}
-  let count=0, errCount=0;
-  for(const [key,data] of entries){
-    try{
-      const res=await fetch(sbUrl+'/rest/v1/tc_records?on_conflict=staff_id,date',{
-        method:'POST',
-        headers:{'apikey':sbKey,'Authorization':'Bearer '+sbKey,'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=minimal'},
-        body:JSON.stringify({
-          staff_id:S.role, date:key, type:data.type,
-          start_time:data.start||DS, end_time:data.end||DE,
-          reason:data.reason||'', time_reason:data.timeReason||'',
-          break_minutes:data.break!==undefined?data.break:60,
-          confirmed:data.confirmed||false
-        })
-      });
-      if(res.ok) count++; else errCount++;
-    } catch(e){errCount++;}
-  }
-  if(errCount===0){
-    msg.style.color='#1D9E75';
-    msg.textContent=`✓ ${count}件を反映しました`;
-  } else {
+  try{
+    const recs=entries.map(([key,d])=>({date:key,type:d.type,start:d.start||DS,end:d.end||DE,reason:d.reason||'',time_reason:d.timeReason||'',break:(d.break!==undefined&&d.break!==null)?d.break:60,confirmed:false}));
+    let n=0;
+    for(let i=0;i<recs.length;i+=100){
+      await api('pin_tc_save_records_bulk',{p_session_token:S.token,p_records:recs.slice(i,i+100)});
+      n+=Math.min(100,recs.length-i);
+    }
+    msg.style.color='#1D9E75';msg.textContent=`✓ ${n}件を反映しました`;
+  }catch(e){
     msg.style.color='#E24B4A';
-    msg.textContent=`${count}件成功 / ${errCount}件失敗`;
+    if(unknownResult(e)){dataUnsure=true;msg.textContent='反映できたか確認できません。月を選び直して取り直してから、もう一度押してください';}
+    else msg.textContent='反映できませんでした：'+errText(e);
   }
   setTimeout(()=>msg.textContent='',4000);
 }
@@ -1075,14 +1270,14 @@ function renderBulkInput(mode){
       <div style="background:#f7f7f3;border-radius:10px;padding:10px 12px;margin-bottom:16px;">
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
           <label style="font-size:12px;color:#888;">開始</label>
-          <input type="time" id="bulk-start-${mode}" value="${bulkState.start}" oninput="setBulkTime('${mode}')" style="padding:5px 8px;font-size:13px;font-family:'DM Mono',monospace;border:0.5px solid #ccc;border-radius:6px;background:#fff;" />
+          <input type="time" id="bulk-start-${mode}" value="${esc(bulkState.start)}" oninput="setBulkTime('${mode}')" style="padding:5px 8px;font-size:13px;font-family:'DM Mono',monospace;border:0.5px solid #ccc;border-radius:6px;background:#fff;" />
           <label style="font-size:12px;color:#888;margin-left:4px;">終了</label>
-          <input type="time" id="bulk-end-${mode}" value="${bulkState.end}" oninput="setBulkTime('${mode}')" style="padding:5px 8px;font-size:13px;font-family:'DM Mono',monospace;border:0.5px solid #ccc;border-radius:6px;background:#fff;" />
+          <input type="time" id="bulk-end-${mode}" value="${esc(bulkState.end)}" oninput="setBulkTime('${mode}')" style="padding:5px 8px;font-size:13px;font-family:'DM Mono',monospace;border:0.5px solid #ccc;border-radius:6px;background:#fff;" />
           <label style="font-size:12px;color:#888;margin-left:4px;">休憩</label>
-          <input type="number" id="bulk-break-${mode}" value="${bulkState.brk}" min="0" max="240" oninput="setBulkTime('${mode}')" style="width:60px;padding:5px 8px;font-size:13px;font-family:'DM Mono',monospace;border:0.5px solid #ccc;border-radius:6px;background:#fff;" />
+          <input type="number" id="bulk-break-${mode}" value="${esc(bulkState.brk)}" min="0" max="240" oninput="setBulkTime('${mode}')" style="width:60px;padding:5px 8px;font-size:13px;font-family:'DM Mono',monospace;border:0.5px solid #ccc;border-radius:6px;background:#fff;" />
           <span style="font-size:12px;color:#888;">分</span>
         </div>
-        <div style="font-size:11px;color:#aaa;margin-top:6px;">所定：${defS}〜${defE}・休憩60分 <button onclick="resetBulkTime('${mode}')" style="font-size:11px;padding:1px 8px;margin-left:6px;border:0.5px solid #ddd;border-radius:10px;background:#fff;color:#888;cursor:pointer;">所定に戻す</button></div>
+        <div style="font-size:11px;color:#aaa;margin-top:6px;">所定：${esc(defS)}〜${esc(defE)}・休憩60分 <button onclick="resetBulkTime('${mode}')" style="font-size:11px;padding:1px 8px;margin-left:6px;border:0.5px solid #ddd;border-radius:10px;background:#fff;color:#888;cursor:pointer;">所定に戻す</button></div>
         <div id="bulk-reason-${mode}" style="margin-top:8px;${tChanged?'':'display:none;'}">
           <span style="font-size:11px;color:#A32D2D;margin-right:6px;">所定と違う理由</span>
           ${['遅刻','早退','その他'].map(rz=>`<button onclick="setBulkReason('${rz}','${mode}')" style="padding:3px 12px;font-size:11px;font-weight:600;border-radius:20px;cursor:pointer;border:0.5px solid ${bulkState.timeReason===rz?'#E24B4A':'#ddd'};background:${bulkState.timeReason===rz?'#FCEBEB':'transparent'};color:${bulkState.timeReason===rz?'#A32D2D':'#888'};">${rz}</button>`).join('')}
@@ -1100,6 +1295,10 @@ function renderBulkInput(mode){
     </div>`;
 }
 
+function bulkFailText(res){   // 保存の結果と、画面の回復の結果を別々に伝える（応答を確認できた件数は確定数ではない）
+  const rec=res.state==='refreshed'?'画面は取り直しました。表示を確認してください':'画面は未確認です。月を選び直して取り直してください';
+  return (res.unknown?'保存できたか確認できない分があります。':'保存の途中でエラーになりました。')+rec;
+}
 function setBulkStore(store, mode){ bulkState.store=store; bulkState.selectedDates=new Set(); renderBulkInput(mode); }
 function setBulkTime(mode){
   const s=document.getElementById('bulk-start-'+mode), e=document.getElementById('bulk-end-'+mode), b=document.getElementById('bulk-break-'+mode);
@@ -1124,9 +1323,12 @@ async function confirmBulkInput(mode){
   if(!bulkState.store||bulkState.selectedDates.size===0)return;
   const msg=document.getElementById('bulk-ok-'+mode);
   msg.style.color='#888'; msg.textContent='保存中...';
+  const ctx=bulkState,tokB=S.token;   // この確定を始めた時点の一括欄・ログイン
+  const sameBulk=()=>S.token===tokB&&bulkState===ctx;
   const staffId=bulkState.staffId;
   const r=getR(staffId);
   const s=staff.find(x=>x.id===staffId);
+  // 2026-12-07: 現行本番(2026-12-01)の「時間・休憩も一括入力／時間だけ直す」を取り込み（保存は従来どおり saveRecordsBulk 経由）
   const defStart=bulkState.start||getStaffDefault(s,'start');
   const defEnd=bulkState.end||getStaffDefault(s,'end');
   const brk=bulkState.brk!==undefined?bulkState.brk:60;
@@ -1136,25 +1338,32 @@ async function confirmBulkInput(mode){
   const tChanged=defStart!==getStaffDefault(s,'start')||defEnd!==getStaffDefault(s,'end');
   const tReason=tChanged?(bulkState.timeReason||''):'';
   const keep=bulkState.store==='keep';
-  let count=0;
+  const items=[];
   for(const key of bulkState.selectedDates){
     let data;
     if(keep){
       const ex=r[key];
-      if(!ex||!ex.type||NON_WORK.includes(ex.type))continue; // 出勤日以外は触らない
-      data=Object.assign({},ex,{start:defStart,end:defEnd,break:brk,timeReason:tReason});
+      if(!ex||!ex.type||NON_WORK.includes(ex.type))continue;   // 出勤日以外は触らない
+      // 店舗・理由はそのまま。時間・休憩・時間の理由だけ書き換える（スタッフ本人の保存は「確認済み」が外れる＝サーバーの決まり）
+      data=Object.assign({},ex,{start:defStart,end:defEnd,break:brk,timeReason:tReason,confirmed:S.role==='owner'?!!ex.confirmed:false});
     }else{
       data={type:bulkState.store,start:defStart,end:defEnd,reason:'',timeReason:tReason,break:brk,confirmed:false};
     }
-    r[key]=data;
-    await sbSaveRecord(staffId,key,data);
-    count++;
+    items.push({date:key,data});
   }
+  if(!items.length){msg.style.color='#E24B4A';msg.textContent='対象になる出勤日がありません';return;}
+  items.forEach(it=>{r[it.date]=it.data;});
+  const res=await saveRecordsBulk(staffId,items);
+  const count=res.n;
+  if(!res.ok&&res.state==='stale')return;
+  if(!sameBulk())return;   // 保存の待ち中に、別のスタッフ・別の一括欄に切り替わった：その画面を触らない
+  if(!res.ok){msg.style.color='#E24B4A';msg.textContent='⚠️ '+bulkFailText(res)+(S.role==='owner'&&count>0?'（応答を確認できた保存：'+count+'日分）':'');return;}
   msg.style.color='#1D9E75'; msg.textContent=`✓ ${count}日分を保存しました`;
   setTimeout(()=>{
+    if(!sameBulk())return;
     const areaId=mode==='att'?'bulk-att-area':'bulk-input-area';
     const area=document.getElementById(areaId);
-    if(area) area.innerHTML=`<div style="background:#FFF8EC;border:1px solid #FAC775;border-radius:12px;padding:1rem 1.25rem;margin-bottom:1rem;"><div style="font-size:13px;font-weight:600;color:#BA7517;margin-bottom:6px;">✓ ${count}日分を入力しました</div><div style="font-size:12px;color:#8B6000;line-height:1.7;">${keep?'時間だけを':''}${defStart}〜${defEnd}・休憩${brk}分で登録しました。<br><strong>日によって時間が違う場合は、カレンダーから個別に修正してください。</strong></div><button onclick="closeBulkInput('${mode}')" style="margin-top:10px;width:100%;padding:9px;font-size:13px;font-weight:600;background:#FAC775;color:#633806;border:none;border-radius:8px;cursor:pointer;">閉じる</button></div>`;
+    if(area) area.innerHTML=`<div style="background:#FFF8EC;border:1px solid #FAC775;border-radius:12px;padding:1rem 1.25rem;margin-bottom:1rem;"><div style="font-size:13px;font-weight:600;color:#BA7517;margin-bottom:6px;">✓ ${count}日分を入力しました</div><div style="font-size:12px;color:#8B6000;line-height:1.7;">${keep?'時間だけを':''}${esc(defStart)}〜${esc(defEnd)}・休憩${esc(brk)}分で登録しました。<br><strong>日によって時間が違う場合は、カレンダーから個別に修正してください。</strong></div><button onclick="closeBulkInput('${mode}')" style="margin-top:10px;width:100%;padding:9px;font-size:13px;font-weight:600;background:#FAC775;color:#633806;border:none;border-radius:8px;cursor:pointer;">閉じる</button></div>`;
     bulkState={store:null,selectedDates:new Set(),mode:'my',staffId:null};
     if(mode==='att') renderAtt(); else renderMyPage();
   },500);
@@ -1215,8 +1424,16 @@ async function updateBreak(key, el){
   if(isNaN(val)||val<0||val>240)return;
   const r=getR(S.role);
   if(!r[key])return;
+  if(badWorkTime(r[key].type,r[key].start,r[key].end,val)){tcBanner(BAD_WORK_MSG,'err');el.value=(r[key].break!==undefined&&r[key].break!==null)?r[key].break:60;return;}   // R07：休憩が勤務時間以上は保存しない
+  const tok0=S.token,sid0=S.role,prevBreak=r[key].break;
   r[key].break=val;
-  await sbSaveRecord(S.role,key,r[key]);
+  if(!(await sbSaveRecord(sid0,key,r[key]))){
+    if(lastSaveState==='stale'||S.token!==tok0)return;   // 別のログインに移った後は何もしない
+    const rr=getR(sid0);
+    if(lastSaveState==='unsure'&&rr[key])rr[key].break=prevBreak;   // 取り直せたときは、取り直した値が正
+    el.value=(rr[key]&&rr[key].break!==undefined)?rr[key].break:60;
+    return;
+  }
   const changed=val!==60;
   el.style.borderColor=changed?'#EAB308':'#ccc';
   el.style.background=changed?'#FFFBEB':'#f5f5f0';
@@ -1245,12 +1462,14 @@ async function saveMyTransport(){
   const s=staff.find(x=>x.id===S.role);
   if(!s) return;
   const val=parseInt(document.getElementById('my-transport-input').value)||0;
-  s.transport=val;
   const msg=document.getElementById('my-transport-msg');
   msg.textContent='保存中...'; msg.style.color='#888';
-  await sbSaveStaff(s);
-  msg.textContent='✓ 保存しました（¥'+val.toLocaleString()+'）'; msg.style.color='#1D9E75';
-  setTimeout(()=>{msg.textContent='';},3000);
+  try{
+    await api('pin_tc_set_my_transport',{p_session_token:S.token,p_transport:val});
+    s.transport=val;
+    msg.textContent='✓ 保存しました（¥'+val.toLocaleString()+'）'; msg.style.color='#1D9E75';
+    setTimeout(()=>{msg.textContent='';},3000);
+  }catch(e){msg.textContent='⚠️ '+errText(e);msg.style.color='#E24B4A';}
 }
 
 function openMyPinChange(){
@@ -1259,8 +1478,8 @@ function openMyPinChange(){
   area.innerHTML=`<div class="pin-reset-modal" style="margin-bottom:1rem;">
     <div style="font-size:13px;font-weight:500;margin-bottom:10px;">PINを変更する</div>
     <div style="display:flex;flex-direction:column;gap:8px;">
-      <input type="password" id="my-cur-pin" maxlength="4" placeholder="現在のPIN（4桁）" style="padding:9px 12px;font-size:14px;font-family:'DM Mono',monospace;border:0.5px solid #ccc;border-radius:8px;background:#eee;color:#1a1a1a;letter-spacing:4px;" />
-      <input type="password" id="my-new-pin" maxlength="4" placeholder="新しいPIN（4桁）" style="padding:9px 12px;font-size:14px;font-family:'DM Mono',monospace;border:0.5px solid #ccc;border-radius:8px;background:#eee;color:#1a1a1a;letter-spacing:4px;" />
+      <input type="password" id="my-cur-pin" maxlength="10" inputmode="numeric" autocomplete="current-password" placeholder="現在のPIN" style="padding:9px 12px;font-size:14px;font-family:'DM Mono',monospace;border:0.5px solid #ccc;border-radius:8px;background:#eee;color:#1a1a1a;letter-spacing:4px;" />
+      <input type="password" id="my-new-pin" maxlength="10" inputmode="numeric" autocomplete="new-password" placeholder="新しいPIN（4〜10桁）" style="padding:9px 12px;font-size:14px;font-family:'DM Mono',monospace;border:0.5px solid #ccc;border-radius:8px;background:#eee;color:#1a1a1a;letter-spacing:4px;" />
       <button class="btn-p btn-sm" onclick="saveMyPin()">変更する</button>
     </div>
     <div class="ok-msg" id="my-pin-ok" style="margin-top:6px;"></div>
@@ -1273,13 +1492,18 @@ async function saveMyPin(){
   const cur=document.getElementById('my-cur-pin').value;
   const nw=document.getElementById('my-new-pin').value;
   const msg=document.getElementById('my-pin-ok');
-  if(cur!==s.pin){msg.style.color='#E24B4A';msg.textContent='現在のPINが違います';return;}
-  if(nw.length!==4){msg.style.color='#E24B4A';msg.textContent='新しいPINは4桁で入力してください';return;}
-  s.pin=nw;
-  await sbSaveStaff(s);
-  msg.style.color='#1D9E75';
-  msg.textContent=sbConnected?'✓ PINを変更しました（クラウドに保存済み）':'✓ PINを変更しました';
-  setTimeout(()=>{document.getElementById('my-pin-area').innerHTML='';},2000);
+  if(!cur){msg.style.color='#E24B4A';msg.textContent='現在のPINを入力してください';return;}
+  if(!/^[0-9]{4,10}$/.test(nw)){msg.style.color='#E24B4A';msg.textContent='新しいPINは4〜10桁の数字で入力してください';return;}
+  msg.style.color='#888';msg.textContent='変更しています…';
+  try{
+    await api('pin_tc_change_pin',{p_session_token:S.token,p_old_pin:cur,p_new_pin:nw,p_pin_length:nw.length});
+    msg.style.color='#1D9E75';msg.textContent='✓ PINを変更しました';
+    setTimeout(()=>{const a=document.getElementById('my-pin-area');if(a)a.innerHTML='';},2000);
+  }catch(e){
+    if(e&&e.reason==='stale')return;
+    if(e&&(e.reason==='timeout'||e.reason==='network')){credUnknown('PIN');return;}
+    msg.style.color='#E24B4A';msg.textContent=(e.reason==='invalid_credentials')?'現在のPINが違います':errText(e);
+  }
   resetSess();
 }
 
@@ -1297,7 +1521,7 @@ function renderLimitBar(){
   const el=document.getElementById('off-limit-bar');
   if(S.curDayType!=='off'){el.style.display='none';return;}
   el.style.display='flex';
-  const cur=countOffInHolData(), lim=offLimit;
+  const cur=countOffInHolData(), lim=curOffLimit();
   const limLabel=lim===null?'制限なし':lim+'日';
   let cc='off-limit-count';
   if(lim!==null){if(cur>=lim)cc+=' over';else if(cur>=lim-1)cc+=' warn';}
@@ -1313,7 +1537,8 @@ function renderHolCal(){
   const dows=['日','月','火','水','木','金','土'];
   let html=dows.map(d=>'<div class="cal-dow">'+d+'</div>').join('');
   for(let i=0;i<firstDow;i++)html+='<div class="hcal-day empty"></div>';
-  const atLimit=offLimit!==null&&countOffInHolData()>=offLimit;
+  const _cl=curOffLimit();
+  const atLimit=_cl!==null&&countOffInHolData()>=_cl;
   for(let d=1;d<=daysInMonth;d++){
     const t=S.holData[d], isSumSel=S.curDayType==='summer'&&S.summerSel.includes(d);
     const isBlocked=S.curDayType==='off'&&!t&&atLimit;
@@ -1325,14 +1550,20 @@ function renderHolCal(){
 function toggleHolDay(d){
   if(S.curDayType==='off'){
     if(S.holData[d]==='off')delete S.holData[d];
-    else if(!S.holData[d]){if(offLimit!==null&&countOffInHolData()>=offLimit)return;S.holData[d]='off';}
+    else if(!S.holData[d]){if(isOffLimitReached())return;S.holData[d]='off';}
   } else {
     const idx=S.summerSel.indexOf(d);
     if(idx>=0)S.summerSel=S.summerSel.filter(x=>x!==d);
     else{S.summerSel.push(d);S.summerSel.sort((a,b)=>a-b);if(S.summerSel.length>5)S.summerSel=S.summerSel.slice(0,5);}
     if(S.summerSel.length===5){
-      Object.keys(S.holData).forEach(k=>{if(S.holData[k]==='summer')delete S.holData[k];});
-      S.summerSel.forEach((day,i)=>{S.holData[day]=i<2?'off':'summer';});
+      const sel=S.summerSel;
+      const tmp=Object.assign({},S.holData);
+      Object.keys(tmp).forEach(k=>{if(tmp[k]==='summer')delete tmp[k];});
+      sel.forEach((day,i)=>{tmp[day]=i<2?'off':'summer';});
+      const L=curOffLimit(),offN=Object.values(tmp).filter(t=>t==='off').length;
+      if(sel[4]-sel[0]!==4){tcBanner('夏休みは連続した5日を選んでください（とびとびの日は選べません）','err');S.summerSel=[];}
+      else if(L!==null&&offN>L){tcBanner('公休の上限（'+L+'日）を超えるため、夏休みにできません。公休を減らしてから選んでください','err');S.summerSel=[];}
+      else S.holData=tmp;
     }
   }
   renderHolCal(); renderCountBar(); renderLimitBar();
@@ -1347,18 +1578,23 @@ function renderCountBar(){
   document.getElementById('hol-count-bar').innerHTML='<div class="count-chip cc-off">公休 '+off+'日</div>'+(sum?'<div class="count-chip cc-summer">夏休み '+sum+'日</div>':'');
 }
 async function confirmHoliday(){
+  {const L=curOffLimit();if(L!==null&&countOffInHolData()>L){tcBanner('公休が上限（'+L+'日）を超えています。減らしてから確定してください','err');return;}}
   const id=S.selStaff?S.selStaff.id:S.role;
   const r=getR(id), m=S.holMonth, mk=mKey(m);
   const daysInMonth=new Date(m.getFullYear(),m.getMonth()+1,0).getDate();
+  const newKeys=new Set(Object.keys(S.holData).map(d=>mk+'-'+String(d).padStart(2,'0')));
+  const delKeys=[];
   for(let d=1;d<=daysInMonth;d++){
     const k=mk+'-'+String(d).padStart(2,'0');
-    if(r[k]&&(r[k].type==='off'||r[k].type==='summer')){delete r[k];await sbDeleteRecord(id,k);}
+    if(r[k]&&(r[k].type==='off'||r[k].type==='summer')&&!newKeys.has(k))delKeys.push(k);
   }
-  for(const [d,t] of Object.entries(S.holData)){
-    const k=mk+'-'+String(d).padStart(2,'0');
-    const data={type:t,start:'',end:'',reason:'',break:60,confirmed:false};
-    r[k]=data; await sbSaveRecord(id,k,data);
+  const items=Object.entries(S.holData).map(([d,t])=>({date:mk+'-'+String(d).padStart(2,'0'),data:{type:t,start:'',end:'',reason:'',break:60,confirmed:false}}));
+  if(items.length>0){
+    const res=await saveRecordsBulk(id,items);       // 全件成功か全件失敗
+    if(!res.ok)return;
+    items.forEach(it=>{r[it.date]=it.data;});
   }
+  for(const k of delKeys){delete r[k];if(!(await sbDeleteRecord(id,k)))return;}
   if(!holSetMonths[id])holSetMonths[id]=[];
   if(!holSetMonths[id].includes(mk))holSetMonths[id].push(mk);
   if(S.holMode==='first')loginStaff(S.selStaff);
@@ -1375,37 +1611,87 @@ function skipHoliday(){
 // =============================================
 // 年末年始
 // =============================================
+function nyYear(){return parseInt(document.getElementById('ny-start-year').value)||new Date().getFullYear();}   // 空なら今年（12月開始）
 function updateNyDisplay(){
-  const y=parseInt(document.getElementById('ny-start-year').value)||2025;
+  const y=nyYear();
   const ds=parseInt(document.getElementById('ny-dec-start').value)||31;
   const je=parseInt(document.getElementById('ny-jan-end').value)||4;
-  document.getElementById('ny-period-display').textContent=y+'/'+ds+'〜'+(y+1)+'/'+je+'（'+((32-ds)+je)+'日間）';
+  document.getElementById('ny-period-display').textContent=y+'/12/'+ds+' 〜 '+(y+1)+'/1/'+je+'（'+((32-ds)+je)+'日間）';
 }
 async function applyNewyear(){
-  const y=parseInt(document.getElementById('ny-start-year').value)||2025;
+  const y=nyYear();
   const ds=parseInt(document.getElementById('ny-dec-start').value)||31;
   const je=parseInt(document.getElementById('ny-jan-end').value)||4;
+  const ok_=document.getElementById('ny-ok');
+  const nTarget=staff.filter(x=>!isHiddenStaff(x)).length;
+  if(!confirm(y+'/12/'+ds+' 〜 '+(y+1)+'/1/'+je+' を、全スタッフ '+nTarget+'人に年末年始として適用します（その日の既存の記録は上書きされます）。よろしいですか？'))return;
+  ok_.style.color='#888';ok_.textContent='適用中…';
+  let n=0;
+  const days=[];
+  for(let d=ds;d<=31;d++)days.push(y+'-12-'+String(d).padStart(2,'0'));
+  for(let d=1;d<=je;d++)days.push((y+1)+'-01-'+String(d).padStart(2,'0'));
   for(const s of staff.filter(x=>!isHiddenStaff(x))){
     const r=getR(s.id);
-    for(let d=ds;d<=31;d++){const k=y+'-12-'+String(d).padStart(2,'0');const data={type:'newyear',start:'',end:'',reason:'',break:60,confirmed:false};r[k]=data;await sbSaveRecord(s.id,k,data);}
-    for(let d=1;d<=je;d++){const k=(y+1)+'-01-'+String(d).padStart(2,'0');const data={type:'newyear',start:'',end:'',reason:'',break:60,confirmed:false};r[k]=data;await sbSaveRecord(s.id,k,data);}
+    const items=days.map(k=>({date:k,data:{type:'newyear',start:'',end:'',reason:'',break:60,confirmed:false}}));
+    items.forEach(it=>{r[it.date]=it.data;});
+    const res=await saveRecordsBulk(s.id,items);
+    n+=res.n;
+    if(!res.ok){if(res.state==='stale')return;ok_.style.color='#E24B4A';ok_.textContent=`⚠️ ${s.name}の保存で止まりました（応答を確認できた保存：${n}件）。`+bulkFailText(res);return;}
   }
-  document.getElementById('ny-ok').textContent='✓ 全スタッフに適用しました';
-  setTimeout(()=>document.getElementById('ny-ok').textContent='',3000);
+  ok_.style.color='#1D9E75';ok_.textContent=`✓ 全スタッフに適用しました（${n}件）`;
+  setTimeout(()=>ok_.textContent='',3000);
 }
 
 // =============================================
 // 公休上限設定
 // =============================================
-function setLimitOpt(val){
+function syncLimitOpts(){
   ['9','inf','custom'].forEach(k=>{const b=document.getElementById('lopt-'+k);if(b)b.classList.remove('sel');});
-  const ci=document.getElementById('limit-custom-val');
-  if(val===9){offLimit=9;document.getElementById('lopt-9').classList.add('sel');ci.disabled=true;ci.value='';}
-  else if(val===null){offLimit=null;document.getElementById('lopt-inf').classList.add('sel');ci.disabled=true;ci.value='';}
-  else if(val==='custom'){document.getElementById('lopt-custom').classList.add('sel');ci.disabled=false;ci.focus();const v=parseInt(ci.value);if(v>0)offLimit=v;}
+  const ci=document.getElementById('limit-custom-val');if(!ci)return;
+  if(offLimit===9){document.getElementById('lopt-9').classList.add('sel');ci.disabled=true;ci.value='';}
+  else if(offLimit===null){document.getElementById('lopt-inf').classList.add('sel');ci.disabled=true;ci.value='';}
+  else{document.getElementById('lopt-custom').classList.add('sel');ci.disabled=false;ci.value=offLimit;}
   updateLimitDisplay();
 }
-function onCustomLimitInput(){const v=parseInt(document.getElementById('limit-custom-val').value);if(v>0){offLimit=v;updateLimitDisplay();}}
+// 公休上限の保存（wish_settings に同居）。失敗したら画面の値をサーバーの内容に戻す
+async function saveOffLimits(){
+  const el=document.getElementById('limit-save-msg');
+  const next=Object.assign({},wishSettings,{offLimit:offLimit,hourlyOffLimits:Object.assign({},hourlyOffLimits)});
+  if(el){el.style.color='#888';el.textContent='保存中…';}
+  try{
+    await api('pin_tc_owner_save_setting',{p_session_token:S.token,p_key:'wish_settings',p_value:JSON.stringify(next)});
+    Object.assign(wishSettings,next);
+    if(el){el.style.color='#1D9E75';el.textContent='✓ 保存しました（全端末に反映されます）';setTimeout(()=>{if(el)el.textContent='';},3000);}
+  }catch(e){
+    if(el){el.style.color='#E24B4A';el.textContent='⚠️ 保存できませんでした：'+errText(e);}
+    applyWishSettings(); syncLimitOpts(); renderCfg();
+  }
+}
+function setLimitOpt(val){
+  const ci=document.getElementById('limit-custom-val');
+  if(val===9){offLimit=9;}
+  else if(val===null){offLimit=null;}
+  else if(val==='custom'){
+    const v=parseInt(ci.value);
+    ci.disabled=false;
+    if(v>=0&&v<=31)offLimit=v; else{ ['9','inf','custom'].forEach(k=>{const b=document.getElementById('lopt-'+k);if(b)b.classList.remove('sel');});document.getElementById('lopt-custom').classList.add('sel');ci.focus();updateLimitDisplay();return; }
+  }
+  syncLimitOpts(); saveOffLimits();
+}
+function onCustomLimitInput(){
+  clearTimeout(onCustomLimitInput._t);
+  onCustomLimitInput._t=setTimeout(()=>{
+    const v=parseInt(document.getElementById('limit-custom-val').value);
+    if(v>=0&&v<=31){offLimit=v;updateLimitDisplay();saveOffLimits();}
+  },800);
+}
+// アルバイトだけ個別の上限。空欄＝全体の設定に従う
+function setHourlyOffLimit(id,raw){
+  const t=String(raw).trim();
+  if(t===''){delete hourlyOffLimits[id];}
+  else{const v=parseInt(t);if(!(v>=0&&v<=31)){tcBanner('0〜31の数字で入力してください（空欄＝全体の設定に従う）','err');renderCfg();return;}hourlyOffLimits[id]=v;}
+  saveOffLimits();
+}
 function updateLimitDisplay(){const el=document.getElementById('limit-current-display');if(el)el.innerHTML='現在の設定: <strong>'+(offLimit===null?'制限なし':offLimit+'日 / 月')+'</strong>';}
 
 // =============================================
@@ -1426,10 +1712,19 @@ function loginStaff(s){
   document.getElementById('nav-my').classList.add('on');
   renderMyPage();
 }
-function ownerLogin(){
+async function ownerLogin(){
+  if(S.busy)return;
+  const name=document.getElementById('owner-name-input').value.trim();
   const pw=document.getElementById('owner-pw-input').value;
-  if(pw===ownerPw){
-    S.role='owner';
+  const err=document.getElementById('owner-err');
+  if(!name||!pw){err.textContent='オーナー名とパスワードを入力してください';return;}
+  S.busy=true;err.textContent='確認しています…';
+  let failText=null,myTok=null;
+  try{
+    const j=await api('pin_admin_login',{p_owner_name:name,p_password:pw});
+    S.token=j.session_token;S.role='owner';myTok=S.token;
+    document.getElementById('owner-pw-input').value='';
+    await loadOwner(new Date());
     ['my','att','wish','salary','stylist','wari','wishview','cfg'].forEach(id=>{
       const b=document.getElementById('nav-'+id);
       if(!b)return;
@@ -1439,18 +1734,39 @@ function ownerLogin(){
     setPill('オーナー','pill-owner');
     document.getElementById('main-nav').style.display='flex';
     document.getElementById('logout-btn').style.display='block';
-    document.getElementById('owner-pw-input').value='';
+    err.textContent='';
     showScr('att');
     document.getElementById('nav-att').classList.add('on'); renderAtt();
-  } else {document.getElementById('owner-err').textContent='パスワードが違います';document.getElementById('owner-pw-input').value='';}
+  }catch(e){
+    if(e&&e.reason==='stale')return;   // 読込中にログインが変わった：古い処理の後始末は、いまのログインに触れない
+    failText=(e&&e.reason==='invalid_credentials')?'オーナー名またはパスワードが違います':errText(e);
+  }
+  S.busy=false;
+  if(failText!==null){
+    if(S.token&&S.token===myTok)doLogout();                       // ログインは通ったが読込に失敗：サーバー側のセッションも閉じる
+    document.getElementById('owner-pw-input').value='';
+    document.getElementById('owner-err').textContent=failText;
+  }
 }
-function doLogout(){
+// ログアウト／ログイン切れ／利用者切替のとき、画面に残る入力状態（編集欄・PIN・パスワード・一括入力・削除対象）をまとめて消す
+function wipeUiState(){
+  ['day-edit-area','my-pin-area','bulk-input-area','bulk-att-area','att-edit-area','att-reset-area','break-edit-area','my-wish-reset-area','pin-reset-area'].forEach(id=>{const el=document.getElementById(id);if(el)el.innerHTML='';});
+  document.querySelectorAll('input[type=password]').forEach(el=>{el.value='';});
+  bulkState={store:null,selectedDates:new Set(),mode:'my',staffId:null};
+  window._attResetTarget=null;window._resetStaffId=null;
+  if(S){S.attEditDay=null;}
+}
+function doLogout(silent){
   clearInterval(S.sessionTimer);
-  Object.assign(S,{role:null,selStaff:null,pin:'',editDay:null,pinResetTarget:null});
+  const tok=S.token;S.token=null;
+  if(tok&&!silent)rpc('pin_logout',{p_session_token:tok}).catch(()=>{});
+  Object.assign(S,{role:null,selStaff:null,pin:'',tmpPin:'',busy:false,editDay:null,pinResetTarget:null});
+  staff=[];rec={};wishData={};holSetMonths={};salary={};staffTypeHist={};loadedWin=null;dataUnsure=false;wishSaved={};
+  wipeUiState();   // 前の人の編集欄・入力途中のPIN／パスワード・一括入力の状態を残さない
   document.getElementById('role-pill').style.display='none';
   document.getElementById('logout-btn').style.display='none';
   document.getElementById('main-nav').style.display='none';
-  showScr('top'); renderTop();
+  showScr('top');renderTop();loadPublicStaff();
 }
 function setPill(label,cls){const el=document.getElementById('role-pill');el.textContent=label;el.className='role-pill '+cls;el.style.display='block';}
 function showScr(name){document.querySelectorAll('.scr').forEach(s=>s.classList.remove('on'));document.getElementById('scr-'+name).classList.add('on');}
@@ -1495,10 +1811,10 @@ function renderMySummary(id){
   document.getElementById('my-summary').innerHTML=
     '<div class="s-met"><div class="num">'+(cD+gD)+'</div><div class="lbl">出勤日数</div></div>'+
     '<div class="s-met"><div class="num" style="font-size:13px;">C'+cD+' G'+gD+'</div><div class="lbl">店舗別</div></div>'+
-    '<div class="s-met"><div class="num" style="font-size:11px;">休'+offD+(offLimit!==null?'/'+offLimit:'')+(sumD?' 夏'+sumD:'')+(nyD?' 年'+nyD:'')+(abD?' 欠'+abD:'')+'</div><div class="lbl">休暇区分</div></div>';
+    '<div class="s-met"><div class="num" style="font-size:11px;">休'+offD+(offLimitOf(id)!==null?'/'+offLimitOf(id):'')+(sumD?' 夏'+sumD:'')+(nyD?' 年'+nyD:'')+(abD?' 欠'+abD:'')+'</div><div class="lbl">休暇区分</div></div>';
 }
 
-function calMove(d){S.calMonth=new Date(S.calMonth.getFullYear(),S.calMonth.getMonth()+d,1);S.editDay=null;document.getElementById('day-edit-area').innerHTML='';renderMyPage();}
+async function calMove(d){S.calMonth=new Date(S.calMonth.getFullYear(),S.calMonth.getMonth()+d,1);S.editDay=null;document.getElementById('day-edit-area').innerHTML='';await ensureMonthLoaded(S.calMonth);renderMyPage();}
 
 // renderMyCal [MODIFIED: 確定済み月は編集不可]
 function renderMyCal(staffId){
@@ -1527,7 +1843,7 @@ function renderMyCal(staffId){
 // =============================================
 function openDayEdit(key,day){
   if(S.editDay===key){S.editDay=null;document.getElementById('day-edit-area').innerHTML='';return;}
-  S.editDay=key;
+  S.editDay=key;S.editType=null;takeSnap(S.role,key);
   const staffObj=effStaff(staff.find(x=>x.id===S.role),key.slice(0,7));
   const isHourly=staffObj?.isHourly||false;
   const r=getR(S.role);
@@ -1568,11 +1884,11 @@ function openDayEdit(key,day){
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               ${['遅刻','早退','その他'].map(r=>`<button onclick="setTimeReason('${r}',this)" style="padding:5px 14px;font-size:12px;font-weight:600;border-radius:20px;cursor:pointer;border:0.5px solid ${savedReason===r?'#E24B4A':'#ddd'};background:${savedReason===r?'#FCEBEB':'transparent'};color:${savedReason===r?'#A32D2D':'#888'};">${r}</button>`).join('')}
             </div>
-            <input id="time-reason-val" type="hidden" value="${savedReason}" />
+            <input id="time-reason-val" type="hidden" value="${esc(savedReason)}" />
           </div>
         </div>
         <div id="absent-fields" style="${isAbsent?'':'display:none;'}">
-          <textarea class="absent-reason" id="edit-reason" rows="2" placeholder="欠勤の理由を入力してください">${v.reason||''}</textarea>
+          <textarea class="absent-reason" id="edit-reason" rows="2" placeholder="欠勤の理由を入力してください">${esc(v.reason||'')}</textarea>
         </div>
         <div style="display:flex;gap:8px;margin-top:10px;">
           <button class="btn-p btn-sm" onclick="saveDay('${key}')">保存</button>
@@ -1610,11 +1926,11 @@ function openDayEdit(key,day){
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             ${['遅刻','早退','その他'].map(r=>`<button onclick="setTimeReason('${r}',this)" style="padding:5px 14px;font-size:12px;font-weight:600;border-radius:20px;cursor:pointer;border:0.5px solid ${v.timeReason===r?'#E24B4A':'#ddd'};background:${v.timeReason===r?'#FCEBEB':'transparent'};color:${v.timeReason===r?'#A32D2D':'#888'};">${r}</button>`).join('')}
           </div>
-          <input id="time-reason-val" type="hidden" value="${v.timeReason||''}" />
+          <input id="time-reason-val" type="hidden" value="${esc(v.timeReason||'')}" />
         </div>
       </div>
       <div id="absent-fields" style="${isAbsent?'':'display:none;'}">
-        <textarea class="absent-reason" id="edit-reason" rows="2" placeholder="欠勤の理由を入力してください">${v.reason||''}</textarea>
+        <textarea class="absent-reason" id="edit-reason" rows="2" placeholder="欠勤の理由を入力してください">${esc(v.reason||'')}</textarea>
       </div>
       <div style="display:flex;gap:8px;margin-top:10px;">
         <button class="btn-p btn-sm" onclick="saveDay('${key}')">保存</button>
@@ -1625,8 +1941,7 @@ function openDayEdit(key,day){
 }
 
 function setDayStore(key,type,el){
-  const r=getR(S.role); if(!r[key])r[key]={start:DS,end:DE,reason:'',break:60};
-  r[key].type=type;
+  S.editType={sid:S.role,key,tok:S.token,type};   // 保存を押すまで記録（rec）には入れない（閉じた時に未保存の区分が給与・Excelに混ざらないように）
   document.querySelectorAll('.store-btn').forEach(b=>b.className='store-btn');
   el.className='store-btn '+(type==='cielo'?'sel-c':type==='glam'?'sel-g':'sel-ab');
   const tf=document.getElementById('time-fields'), af=document.getElementById('absent-fields');
@@ -1669,7 +1984,14 @@ function setTimeReason(reason, el){
   el.style.borderColor='#E24B4A'; el.style.background='#FCEBEB'; el.style.color='#A32D2D';
 }
 async function saveDay(key){
-  const r=getR(S.role); if(!r[key])r[key]={};
+  const tok0=S.token,sid0=S.role;const r=getR(sid0); const snap=snapFor(sid0,key);
+  const et=S.editType;const type0=(et&&et.sid===sid0&&et.key===key&&et.tok===tok0)?et.type:(r[key]&&r[key].type);
+  if(!type0){tcBanner('店舗・区分を選んでから保存してください','err');return;}   // 区分なしの記録は保存できない（サーバーの必須項目）
+  {const _s=document.getElementById('edit-start'),_e=document.getElementById('edit-end'),_b=document.getElementById('edit-break');
+   const _bv=_b?parseInt(_b.value):NaN;
+   if(badWorkTime(type0,_s?_s.value:(r[key]&&r[key].start),_e?_e.value:(r[key]&&r[key].end),isNaN(_bv)?(r[key]&&r[key].break):Math.max(0,Math.min(240,_bv)))){tcBanner(BAD_WORK_MSG,'err');return;}}   // R07：勤務時間0以下は保存しない
+  if(!r[key])r[key]={};
+  r[key].type=type0;   // 選んだ区分は、保存するときに初めて記録へ
   const s=document.getElementById('edit-start'), e=document.getElementById('edit-end');
   const rs=document.getElementById('edit-reason'), br=document.getElementById('edit-break');
   const tr=document.getElementById('time-reason-val');
@@ -1677,11 +1999,25 @@ async function saveDay(key){
   if(rs)r[key].reason=rs.value;
   if(br){const bv=parseInt(br.value);r[key].break=isNaN(bv)?60:Math.max(0,Math.min(240,bv));}
   if(tr)r[key].timeReason=tr.value;
-  await sbSaveRecord(S.role,key,r[key]);
+  if(!(await sbSaveRecord(sid0,key,r[key]))){
+    // 古い操作（ログアウト・別人のログイン後）は何もしない。取り直せたらサーバーの値が正。取り直せないときだけ編集前の値へ戻す
+    if(lastSaveState==='stale'||S.token!==tok0)return;
+    if(lastSaveState==='unsure')revertRec(getR(sid0),key,snap);
+    S.editDay=null;document.getElementById('day-edit-area').innerHTML='';renderMyPage();   // 画面の選択と記録がずれたまま再保存しないよう、編集欄は閉じる
+    return;
+  }
   S.editDay=null; document.getElementById('day-edit-area').innerHTML=''; renderMyPage(); resetSess();
 }
 async function clearDay(key){
-  delete getR(S.role)[key]; await sbDeleteRecord(S.role,key);
+  const tok0=S.token,sid0=S.role;
+  const snap=getR(sid0)[key]?Object.assign({},getR(sid0)[key]):undefined;
+  delete getR(sid0)[key];
+  if(!(await sbDeleteRecord(sid0,key))){
+    if(lastSaveState==='stale'||S.token!==tok0)return;
+    if(lastSaveState==='unsure'&&snap!==undefined)getR(sid0)[key]=snap;
+    S.editDay=null;document.getElementById('day-edit-area').innerHTML='';renderMyPage();
+    return;
+  }
   S.editDay=null; document.getElementById('day-edit-area').innerHTML=''; renderMyPage();
 }
 
@@ -1698,9 +2034,10 @@ function openAttReset(){
   const r=getR(s.id);
   const entries=Object.entries(r).filter(([k])=>k.startsWith(mk));
   const count=entries.length;
+  window._attResetTarget={id:s.id,mk:mk};   // 確認欄を出した時点の対象を固定（切替後に別の人・月を消さない）
   area.innerHTML=`
     <div class="card" style="padding:1.25rem;margin-bottom:1rem;border-color:#F7C1C1;background:#FCEBEB;">
-      <div style="font-size:13px;font-weight:600;color:#A32D2D;margin-bottom:8px;">⚠️ ${s.name}　${m.getFullYear()}年${m.getMonth()+1}月の記録をリセット</div>
+      <div style="font-size:13px;font-weight:600;color:#A32D2D;margin-bottom:8px;">⚠️ ${esc(s.name)}　${m.getFullYear()}年${m.getMonth()+1}月の記録をリセット</div>
       <div style="font-size:12px;color:#501313;margin-bottom:14px;line-height:1.6;">出勤・公休・欠勤など<strong>${count}件</strong>の記録をすべて削除します。<br>この操作は取り消せません。</div>
       <div style="display:flex;gap:8px;">
         <button onclick="confirmAttReset()" style="flex:1;padding:11px;font-size:14px;font-weight:600;background:#E24B4A;color:#fff;border:none;border-radius:10px;cursor:pointer;">削除する（${count}件）</button>
@@ -1709,33 +2046,50 @@ function openAttReset(){
       <div id="att-reset-ok" style="font-size:12px;min-height:18px;margin-top:8px;"></div>
     </div>`;
 }
+// 1人分・1か月分の記録をサーバー側でまとめて削除（pin_tc_owner_delete_records）
+async function ownerDeleteMonth(staffId,mk){
+  const [y,m]=mk.split('-').map(Number);
+  const from=mk+'-01',to=mk+'-'+String(new Date(y,m,0).getDate()).padStart(2,'0');
+  const j=await api('pin_tc_owner_delete_records',{p_session_token:S.token,p_staff_id:staffId,p_date_from:from,p_date_to:to});
+  const r=getR(staffId);Object.keys(r).filter(k=>k.startsWith(mk)).forEach(k=>delete r[k]);
+  return j.deleted||0;
+}
 async function confirmAttReset(){
   const msg=document.getElementById('att-reset-ok');
   msg.style.color='#888'; msg.textContent='削除中...';
-  const m=S.attMonth, mk=mKey(m);
-  const s=staff.find(x=>x.id===S.attStaff);
-  if(!s)return;
-  const r=getR(s.id);
-  const keys=Object.keys(r).filter(k=>k.startsWith(mk));
-  let count=0;
-  for(const key of keys){delete r[key];await sbDeleteRecord(s.id, key);count++;}
-  msg.style.color='#1D9E75'; msg.textContent=`✓ ${count}件の記録を削除しました`;
+  const tg=window._attResetTarget;
+  const s=tg&&staff.find(x=>x.id===tg.id);
+  if(!s||tg.id!==S.attStaff||tg.mk!==mKey(S.attMonth)){   // 表示中の人・月と確認欄の対象がずれていたら削除しない
+    window._attResetTarget=null;document.getElementById('att-reset-area').innerHTML='';return;
+  }
+  const mk=tg.mk;
+  try{
+    const count=await ownerDeleteMonth(s.id,mk);
+    msg.style.color='#1D9E75'; msg.textContent=`✓ ${count}件の記録を削除しました`;
+  }catch(e){
+    if(e&&(e.reason==='stale'||e.reason==='session_invalid'))return;
+    msg.style.color='#E24B4A';
+    if(unknownResult(e)){dataUnsure=true;msg.textContent='削除できたか確認できません。対象の月を取り直して確認してください（それまで給与の表示と出力は止めています）';}
+    else msg.textContent='⚠️ 削除できませんでした：'+errText(e);
+    return;
+  }
   setTimeout(()=>{document.getElementById('att-reset-area').innerHTML='';renderAtt();},1500);
 }
 
-function attMove(d){S.attMonth=new Date(S.attMonth.getFullYear(),S.attMonth.getMonth()+d,1);S.attEditDay=null;document.getElementById('att-edit-area').innerHTML='';renderAtt();}
+async function attMove(d){S.attMonth=new Date(S.attMonth.getFullYear(),S.attMonth.getMonth()+d,1);S.attEditDay=null;document.getElementById('att-edit-area').innerHTML='';window._attResetTarget=null;{const ra=document.getElementById('att-reset-area');if(ra)ra.innerHTML='';}await ensureMonthLoaded(S.attMonth);renderAtt();}
 
 async function reloadData(){
   const btn=document.getElementById('reload-btn');
   const msg=document.getElementById('reload-msg');
-  if(!sbConnected){msg.style.color='#E24B4A';msg.textContent='Supabase未接続';setTimeout(()=>msg.textContent='',3000);return;}
+  if(!S.token){msg.style.color='#E24B4A';msg.textContent='ログインが切れています';setTimeout(()=>msg.textContent='',3000);return;}
   btn.textContent='↻ 読込中...';btn.disabled=true;
-  await loadFromSupabase();
+  let err=null;
+  try{if(S.role==='owner')await loadOwner(S.attMonth||new Date());else await loadMine(S.calMonth||new Date());}catch(e){err=e;}
   btn.textContent='↻ 更新';btn.disabled=false;
-  msg.style.color='#1D9E75';
-  msg.textContent='✓ 最新データを取得しました（'+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})+'）';
+  if(err){msg.style.color='#E24B4A';msg.textContent='⚠️ 取得できませんでした：'+errText(err);}
+  else{msg.style.color='#1D9E75';msg.textContent='✓ 最新データを取得しました（'+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})+'）';}
   setTimeout(()=>msg.textContent='',4000);
-  renderAtt();
+  if(!err)renderAtt();
 }
 
 function renderAtt(){
@@ -1746,8 +2100,8 @@ function renderAtt(){
   staff.filter(s=>!s.leave).forEach(s=>{
     const b=document.createElement('button');
     b.className='stab'+(S.attStaff===s.id?' on':'');
-    b.innerHTML = s.name;
-    b.onclick=()=>{S.attStaff=s.id;S.attEditDay=null;document.getElementById('att-edit-area').innerHTML='';document.getElementById('bulk-att-area').innerHTML='';bulkState={store:null,selectedDates:new Set(),mode:'my',staffId:null};renderAtt();};
+    b.textContent = s.name;
+    b.onclick=()=>{S.attStaff=s.id;S.attEditDay=null;document.getElementById('att-edit-area').innerHTML='';window._attResetTarget=null;{const ra=document.getElementById('att-reset-area');if(ra)ra.innerHTML='';}document.getElementById('bulk-att-area').innerHTML='';bulkState={store:null,selectedDates:new Set(),mode:'my',staffId:null};renderAtt();};
     tabs.appendChild(b);
   });
   const curAtt=staff.find(x=>x.id===S.attStaff);
@@ -1764,7 +2118,7 @@ function renderAtt(){
   document.getElementById('att-summary').innerHTML=
     '<div class="s-met"><div class="num">'+(cD+gD)+'</div><div class="lbl">出勤日数</div></div>'+
     '<div class="s-met"><div class="num" style="font-size:13px;">C'+cD+' G'+gD+'</div><div class="lbl">店舗別</div></div>'+
-    '<div class="s-met"><div class="num" style="font-size:11px;">休'+offD+(offLimit!==null?'/'+offLimit:'')+(sumD?' 夏'+sumD:'')+(nyD?' 年'+nyD:'')+(abD?' 欠'+abD:'')+'</div><div class="lbl">休暇区分</div></div>';
+    '<div class="s-met"><div class="num" style="font-size:11px;">休'+offD+(offLimitOf(s.id)!==null?'/'+offLimitOf(s.id):'')+(sumD?' 夏'+sumD:'')+(nyD?' 年'+nyD:'')+(abD?' 欠'+abD:'')+'</div><div class="lbl">休暇区分</div></div>';
 
   const today=new Date(), firstDow=new Date(m.getFullYear(),m.getMonth(),1).getDay(), daysInMonth=new Date(m.getFullYear(),m.getMonth()+1,0).getDate();
   const dows=['日','月','火','水','木','金','土'];
@@ -1807,7 +2161,7 @@ function renderAtt(){
           <span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:10px;background:#FCEBEB;color:#A32D2D;">欠勤</span>
           <span style="font-size:11px;color:#2B7FD4;font-weight:600;margin-left:auto;">編集</span>
         </div>
-        ${v.reason?`<div style="font-size:12px;color:#888;margin-top:4px;padding-left:46px;">${v.reason}</div>`:''}
+        ${v.reason?`<div style="font-size:12px;color:#888;margin-top:4px;padding-left:46px;">${esc(v.reason)}</div>`:''}
       </div>`;
     });
   }
@@ -1816,7 +2170,7 @@ function renderAtt(){
 
 function openAttEdit(key, day){
   if(S.attEditDay===key){S.attEditDay=null;document.getElementById('att-edit-area').innerHTML='';renderAtt();return;}
-  S.attEditDay=key;
+  S.attEditDay=key;S.editType=null;takeSnap(S.attStaff,key);
   const s=staff.find(x=>x.id===S.attStaff);
   if(!s)return;
   const r=getR(s.id);
@@ -1847,7 +2201,7 @@ function openAttEdit(key, day){
   document.getElementById('att-edit-area').innerHTML=`
     <div class="day-edit" style="border-color:#2B7FD4;margin-bottom:1rem;">
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:1rem;">
-        <div style="font-size:15px;font-weight:500;color:#1a1a1a;flex:1;">${parseInt(mo)}月${parseInt(d)}日　${s.name}</div>
+        <div style="font-size:15px;font-weight:500;color:#1a1a1a;flex:1;">${parseInt(mo)}月${parseInt(d)}日　${esc(s.name)}</div>
         <span style="font-size:11px;font-weight:600;padding:3px 10px;border-radius:20px;background:#EBF4FD;color:#185FA5;">オーナー編集</span>
       </div>
       <div class="store-btns" style="flex-wrap:wrap;gap:6px;">
@@ -1860,7 +2214,7 @@ function openAttEdit(key, day){
       </div>
       ${timeSection}
       <div id="att-absent-fields" style="${isAbsent?'':'display:none;'}">
-        <textarea class="absent-reason" id="att-edit-reason" rows="2" placeholder="欠勤の理由">${v.reason||''}</textarea>
+        <textarea class="absent-reason" id="att-edit-reason" rows="2" placeholder="欠勤の理由">${esc(v.reason||'')}</textarea>
       </div>
       <div style="display:flex;gap:8px;margin-top:10px;">
         <button class="btn-p btn-sm" onclick="saveAttEdit('${key}')">保存</button>
@@ -1873,9 +2227,7 @@ function openAttEdit(key, day){
 
 function setAttStore(key,type,el){
   const s=staff.find(x=>x.id===S.attStaff);
-  const r=getR(s.id);
-  if(!r[key])r[key]={start:DS,end:DE,reason:'',break:60};
-  r[key].type=type;
+  S.editType={sid:s.id,key,tok:S.token,type};   // 保存を押すまで記録（rec）には入れない
   document.querySelectorAll('#att-edit-area .store-btn').forEach(b=>{b.className='store-btn';b.style.borderColor='';b.style.background='';b.style.color='';b.style.fontWeight='';});
   const styleMap={cielo:'border-color:#378ADD;background:#EBF4FD;color:#0C447C;font-weight:600;',glam:'border-color:#639922;background:#EAF3DE;color:#27500A;font-weight:600;',absent:'border-color:#E24B4A;background:#FCEBEB;color:#A32D2D;font-weight:600;',off:'border-color:#FAC775;background:#FAEEDA;color:#633806;font-weight:600;',summer:'border-color:#9FE1CB;background:#E1F5EE;color:#04342C;font-weight:600;',newyear:'border-color:#AFA9EC;background:#EEEDFE;color:#26215C;font-weight:600;'};
   el.style.cssText=(styleMap[type]||'');
@@ -1888,8 +2240,15 @@ function setAttStore(key,type,el){
 
 async function saveAttEdit(key){
   const s=staff.find(x=>x.id===S.attStaff);
-  const r=getR(s.id);
+  const tok0=S.token,sid0=s.id;const r=getR(sid0);
+  const snap=snapFor(sid0,key);
+  const et=S.editType;const type0=(et&&et.sid===sid0&&et.key===key&&et.tok===tok0)?et.type:(r[key]&&r[key].type);
+  if(!type0){tcBanner('店舗・区分を選んでから保存してください','err');return;}
+  {const _s=document.getElementById('att-edit-start'),_e=document.getElementById('att-edit-end'),_b=document.getElementById('att-edit-break');
+   const _bv=_b?parseInt(_b.value):NaN;
+   if(badWorkTime(type0,_s?_s.value:(r[key]&&r[key].start),_e?_e.value:(r[key]&&r[key].end),isNaN(_bv)?(r[key]&&r[key].break):Math.max(0,Math.min(240,_bv)))){tcBanner(BAD_WORK_MSG,'err');return;}}
   if(!r[key])r[key]={};
+  r[key].type=type0;
   const st=document.getElementById('att-edit-start');
   const en=document.getElementById('att-edit-end');
   const rs=document.getElementById('att-edit-reason');
@@ -1899,7 +2258,12 @@ async function saveAttEdit(key){
   if(rs)r[key].reason=rs.value;
   if(br){const bv=parseInt(br.value);r[key].break=isNaN(bv)?60:Math.max(0,Math.min(240,bv));}
   // オーナー編集でも確定状態はそのまま（オーナーは確定後も編集可能）
-  await sbSaveRecord(s.id,key,r[key]);
+  if(!(await sbSaveRecord(sid0,key,r[key]))){
+    if(lastSaveState==='stale'||S.token!==tok0)return;
+    if(lastSaveState==='unsure')revertRec(getR(sid0),key,snap);
+    S.attEditDay=null;document.getElementById('att-edit-area').innerHTML='';renderAtt();
+    return;
+  }
   S.attEditDay=null;
   document.getElementById('att-edit-area').innerHTML='';
   renderAtt();
@@ -1907,8 +2271,15 @@ async function saveAttEdit(key){
 
 async function clearAttEdit(key){
   const s=staff.find(x=>x.id===S.attStaff);
-  delete getR(s.id)[key];
-  await sbDeleteRecord(s.id,key);
+  const tok0=S.token,sid0=s.id;
+  const snap=getR(sid0)[key]?Object.assign({},getR(sid0)[key]):undefined;
+  delete getR(sid0)[key];
+  if(!(await sbDeleteRecord(sid0,key))){
+    if(lastSaveState==='stale'||S.token!==tok0)return;
+    if(lastSaveState==='unsure'&&snap!==undefined)getR(sid0)[key]=snap;
+    S.attEditDay=null;document.getElementById('att-edit-area').innerHTML='';renderAtt();
+    return;
+  }
   S.attEditDay=null;
   document.getElementById('att-edit-area').innerHTML='';
   renderAtt();
@@ -1949,8 +2320,8 @@ function renderStylistPage(){
     const workCount = s.days.reduce((a,b)=>a+b,0);
     return `<div style="background:#fff;border:0.5px solid ${storeBdr};border-radius:14px;padding:1.1rem 1.1rem 1rem;margin-bottom:10px;">
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
-        <div style="width:38px;height:38px;border-radius:50%;background:${storeBg};display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:600;color:${storeTxt};flex-shrink:0;">${s.name.slice(0,1)}</div>
-        <div style="flex:1;"><div style="font-size:15px;font-weight:500;color:#1a1a1a;">${s.name}</div><div style="font-size:11px;color:#888;margin-top:1px;">週${workCount}日出勤${holActive?'・祝日出勤':''}</div></div>
+        <div style="width:38px;height:38px;border-radius:50%;background:${storeBg};display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:600;color:${storeTxt};flex-shrink:0;">${esc(s.name.slice(0,1))}</div>
+        <div style="flex:1;"><div style="font-size:15px;font-weight:500;color:#1a1a1a;">${esc(s.name)}</div><div style="font-size:11px;color:#888;margin-top:1px;">週${workCount}日出勤${holActive?'・祝日出勤':''}</div></div>
         <button onclick="deleteStylist('${s.id}')" style="padding:4px 10px;font-size:11px;font-weight:600;color:#888;border:0.5px solid #ddd;border-radius:6px;background:transparent;cursor:pointer;">削除</button>
       </div>
       <div style="font-size:11px;font-weight:600;letter-spacing:0.06em;color:#888;margin-bottom:8px;">出勤曜日・祝日</div>
@@ -1962,8 +2333,19 @@ function renderStylistPage(){
 function toggleDow(stylistId, dowIndex){ const s=stylists.find(x=>x.id===stylistId);if(!s)return;s.days[dowIndex]=s.days[dowIndex]===1?0:1;sbSaveStylist(s);renderStylistPage(); }
 function toggleHoliday(stylistId){ const s=stylists.find(x=>x.id===stylistId);if(!s)return;s.holiday=s.holiday===1?0:1;sbSaveStylist(s);renderStylistPage(); }
 async function addStylist(){ const name=document.getElementById('new-stylist-name').value.trim();if(!name)return;const id='st'+Date.now();const newSt={id,name,store:S_stylistStore,days:[1,1,1,1,1,0,0],holiday:1};stylists.push(newSt);await sbSaveStylist(newSt);document.getElementById('new-stylist-name').value='';renderStylistPage(); }
-async function deleteStylist(id){ stylists=stylists.filter(s=>s.id!==id);if(sbConnected){try{await sbFetch('tc_stylists?id=eq.'+id,{method:'DELETE'});}catch(e){}}renderStylistPage(); }
-async function sbSaveStylist(s){ if(!sbConnected)return;try{await sbFetch('tc_stylists',{method:'POST',headers:{'Prefer':'resolution=merge-duplicates'},body:JSON.stringify({id:s.id,name:s.name,store:s.store,days:s.days,holiday:s.holiday||0})});}catch(e){} }
+async function deleteStylist(id){
+  stylists=stylists.filter(s=>s.id!==id);
+  if(S.token&&S.role==='owner'){
+    try{await api('pin_tc_owner_delete_stylist',{p_session_token:S.token,p_id:id});}
+    catch(e){if(e.reason!=='not_found'){await saveFailed(e);return;}}   // 未保存の初期見本は not_found でも画面から消してよい
+  }
+  renderStylistPage();
+}
+async function sbSaveStylist(s){
+  if(!S.token||S.role!=='owner')return false;
+  try{await api('pin_tc_owner_save_stylist',{p_session_token:S.token,p_id:s.id,p_name:s.name,p_store:s.store||'',p_days:s.days,p_holiday:s.holiday?1:0});return true;}
+  catch(e){await saveFailed(e);return false;}
+}
 
 function isJpHoliday(dateObj){
   const y=dateObj.getFullYear(),m=dateObj.getMonth()+1,d=dateObj.getDate(),dow=dateObj.getDay();
@@ -2058,10 +2440,15 @@ function renderWariHourly(){
 // =============================================
 // 給与計算 [MODIFIED: 日割り計算式修正]
 // =============================================
-function salMove(d){S.salMonth=new Date(S.salMonth.getFullYear(),S.salMonth.getMonth()+d,1);renderSalary();}
+async function salMove(d){S.salMonth=new Date(S.salMonth.getFullYear(),S.salMonth.getMonth()+d,1);await ensureMonthLoaded(S.salMonth);renderSalary();}
 
 function renderSalary(){
   const m=S.salMonth;
+  if(!monthReady(m)){
+    document.getElementById('sal-month-label').textContent=m.getFullYear()+'年'+(m.getMonth()+1)+'月';
+    document.getElementById('salary-content').innerHTML='<div style="text-align:center;color:#A32D2D;padding:2rem;font-size:13px;line-height:1.8;">この月の勤怠をサーバーから取得できていないため、給与は表示しません。<br>通信を確認して、もう一度取得してください。<br><button class="btn-sm" style="margin-top:10px" onclick="salMove(0)">この月を再取得する</button></div>';
+    return;
+  }
   document.getElementById('sal-month-label').textContent=m.getFullYear()+'年'+(m.getMonth()+1)+'月';
   const mk=mKey(m);
   // ★日割り単価計算の基準値（その月の日数 - 公休上限）
@@ -2081,24 +2468,21 @@ function renderSalary(){
     const abD=entries.filter(([k,v])=>v.type==='absent').length;
 
     if(s.isHourly){
-      // アルバイト（変更なし）
+      // アルバイト（R07：分単位で計算し1日1回だけ四捨五入）
       const wage=s.hourlyWage||1200;
       let totalNormalH=0,totalOverH=0,totalPay=0;
       work.forEach(([k,v])=>{
-        const [sh,sm]=(v.start||s.defaultStart||'10:00').split(':').map(Number);
-        const [eh,em]=(v.end||s.defaultEnd||'19:30').split(':').map(Number);
-        const breakMin=v.break!==undefined?v.break:60;
-        const totalMin=(eh*60+em)-(sh*60+sm);
-        if(totalMin<=0)return;
-        const workH=(totalMin-breakMin)/60;
+        const wMin=workMinutes(v.start||s.defaultStart,v.end||s.defaultEnd,v.break);
+        if(wMin<=0)return;   // 勤務時間が0以下の記録は給与0（保存時に拒否するが、過去の記録に残っていてもマイナスにしない）
+        const workH=wMin/60;
         const normalH=Math.min(workH,8),overH=Math.max(workH-8,0);
         totalNormalH+=normalH;totalOverH+=overH;
-        totalPay+=Math.round(wage*normalH)+Math.round(wage*1.25*overH);
+        totalPay+=hourlyPayFromMin(wage,wMin);   // 1日ごとに最後に1回だけ四捨五入
       });
       const totalH=totalNormalH+totalOverH;
       html+=`<div class="card" style="margin-bottom:1rem;border-color:#AFA9EC;">
         <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:0.5px solid #e5e5e0;background:#EEEDFE;">
-          <div style="display:flex;align-items:center;gap:8px;"><span style="font-size:15px;font-weight:600;color:#26215C;">${s.name}</span><span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:10px;background:#534AB7;color:#fff;">アルバイト</span>${s.termFrom?'<span style="font-size:10px;color:#534AB7;">'+ymLabel(s.termFrom)+'〜の設定・時給'+wage.toLocaleString()+'円</span>':''}</div>
+          <div style="display:flex;align-items:center;gap:8px;"><span style="font-size:15px;font-weight:600;color:#26215C;">${esc(s.name)}</span><span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:10px;background:#534AB7;color:#fff;">アルバイト</span>${s.termFrom?'<span style="font-size:10px;color:#534AB7;">'+esc(ymLabel(s.termFrom))+'〜の設定・時給'+wage.toLocaleString()+'円</span>':''}</div>
           <span style="font-size:14px;font-weight:700;color:#534AB7;font-family:'DM Mono',monospace;">¥${totalPay.toLocaleString()}</span>
         </div>
         <div style="padding:4px 16px 12px;">
@@ -2134,8 +2518,8 @@ function renderSalary(){
 
       html+=`<div class="card" style="margin-bottom:1rem;">
         <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:0.5px solid #e5e5e0;">
-          <span style="font-size:15px;font-weight:600;">${s.name}</span>
-          <span style="font-size:13px;color:#888;font-family:'DM Mono',monospace;">${s.termFrom?'<span style="font-size:10px;color:#534AB7;">'+ymLabel(s.termFrom)+'〜の設定 </span>':''}月給 ¥${mon.toLocaleString()}</span>
+          <span style="font-size:15px;font-weight:600;">${esc(s.name)}</span>
+          <span style="font-size:13px;color:#888;font-family:'DM Mono',monospace;">${s.termFrom?'<span style="font-size:10px;color:#534AB7;">'+esc(ymLabel(s.termFrom))+'〜の設定 </span>':''}月給 ¥${mon.toLocaleString()}</span>
         </div>
         <div style="display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:0.5px solid #e5e5e0;">
           <span style="font-size:12px;color:#888;flex:1;">月給</span>
@@ -2148,7 +2532,7 @@ function renderSalary(){
           <div style="display:flex;gap:4px;padding:8px 0;border-bottom:0.5px solid #e5e5e0;flex-wrap:wrap;">
             <span style="font-size:12px;color:#888;flex:1;min-width:60px;">休暇内訳</span>
             <span style="display:flex;gap:4px;flex-wrap:wrap;">
-              <span style="background:#FAEEDA;color:#633806;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:600;">公休${offD}${offLimit!==null?'/'+offLimit:''}</span>
+              <span style="background:#FAEEDA;color:#633806;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:600;">公休${offD}${offLimitOf(s.id)!==null?'/'+offLimitOf(s.id):''}</span>
               ${sumD?`<span style="background:#E1F5EE;color:#04342C;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:600;">夏${sumD}</span>`:''}
               ${nyD?`<span style="background:#EEEDFE;color:#26215C;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:600;">年末${nyD}</span>`:''}
               ${abD?`<span style="background:#FCEBEB;color:#A32D2D;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:600;">欠勤${abD}</span>`:''}
@@ -2186,7 +2570,7 @@ function sr(l,v){return`<div style="display:flex;justify-content:space-between;p
 // 希望休申請（スタッフ用）
 // =============================================
 let wishData = {};
-let wishSettings = {limit:9, priority:2, deadlineDay:25};
+let wishSettings = {limit:9, priority:2, deadlineDay:25};   // 公休上限(offLimit)・アルバイト個別の上限(hourlyOffLimits)も、この設定に同居して全端末共通で保存する
 let wishViewMonth = new Date();
 let wishMonth = null;
 let wishMode = 'regular'; // 'regular' | 'summer'（希望休画面内のタップモード切替。公休設定のS.curDayTypeとは別管理）
@@ -2200,6 +2584,9 @@ function getWishTargetMonth(){
   return new Date(y, m, 1);
 }
 
+function wishPri(){return Number.isInteger(wishSettings.priority)&&wishSettings.priority>=0?wishSettings.priority:2;}   // 0日（禁止）も正しい設定
+let wishSaved={};   // サーバーに保存済みの希望休（人|月ごと）。画面の選択がこれと同じときだけ「提出済み」と表示する
+function wishSig(w){const f=a=>(a||[]).slice().sort((x,y)=>x-y);return JSON.stringify([f(w.regular),f(w.priority),f(w.summer)]);}
 function renderWish(){
   const wm = getWishTargetMonth();
   wishMonth = wm;
@@ -2215,7 +2602,8 @@ function renderWish(){
   // 締切日の表示
   const deadlineMonth = now.getDate() <= deadline ? now.getMonth()+1 : now.getMonth()+1;
   document.getElementById('wish-subtitle').textContent = '毎月'+deadline+'日までに提出';
-  document.getElementById('wish-deadline-disp').textContent = now.getFullYear()+'年'+now.getMonth()+'月'+deadline+'日まで';
+  {const dl=new Date(wm.getFullYear(),wm.getMonth()-1,Math.min(deadline,new Date(wm.getFullYear(),wm.getMonth(),0).getDate()));   // 対象月の前月の締切日
+  document.getElementById('wish-deadline-disp').textContent = dl.getFullYear()+'年'+(dl.getMonth()+1)+'月'+dl.getDate()+'日まで';}
   // 夏休み希望が5日そろっている場合、うち先頭2日は「公休希望」分としてカウントし、
   // 通常希望休（regular+priority）の選択可能日数を自動で2日減らす
   const summerOff = (myWish.summer?.length===5) ? 2 : 0;
@@ -2224,7 +2612,7 @@ function renderWish(){
   document.getElementById('wish-limit-badge').textContent = summerOff
     ? '上限 '+effLimit+'日（夏休み分-2）'
     : '上限 '+baseLimit+'日';
-  document.getElementById('wish-priority-badge').textContent = '⭐ 上限 '+(wishSettings.priority||2)+'日';
+  document.getElementById('wish-priority-badge').textContent = '⭐ 上限 '+wishPri()+'日';
   document.getElementById('wish-cal-month').textContent = wm.getFullYear()+'年'+(wm.getMonth()+1)+'月';
 
   const regPriTotal = (myWish.regular?.length||0)+(myWish.priority?.length||0);
@@ -2238,7 +2626,7 @@ function renderWish(){
     }
   }
 
-  const submitted = myWish.regular.length>0||myWish.priority.length>0||(myWish.summer?.length>0);
+  const submitted = (myWish.regular.length>0||myWish.priority.length>0||(myWish.summer?.length>0)) && wishSaved[S.role+'|'+mk]===wishSig(myWish);   // 提出ボタンで保存できた内容と同じときだけ
   document.getElementById('wish-expired-bar').style.display = expired ? 'block' : 'none';
   document.getElementById('wish-submitted-bar').style.display = (!expired&&submitted) ? 'block' : 'none';
   const overLimit = summerOff && regPriTotal>effLimit;
@@ -2324,7 +2712,7 @@ function toggleWishDay(d){
   // 夏休み希望が5日そろっている場合、先頭2日分（公休希望）を通常枠の上限から差し引く
   const summerOff=(myWish.summer?.length===5)?2:0;
   const limit=(wishSettings.limit||9)-summerOff;
-  const priLimit=wishSettings.priority||2;
+  const priLimit=wishPri();
 
   if(myWish.priority?.includes(d)){
     // 優先 → 解除
@@ -2364,6 +2752,7 @@ function toggleSummerWishDay(d){
     summerWishSel.sort((a,b)=>a-b);
     if(summerWishSel.length>5) summerWishSel=summerWishSel.slice(0,5);
   }
+  if(summerWishSel.length===5&&summerWishSel[4]-summerWishSel[0]!==4){tcBanner('夏休み希望は連続した5日を選んでください（とびとびの日は選べません）','err');summerWishSel=[];}
   myWish.summer = summerWishSel.length===5 ? [...summerWishSel] : [];
   renderWish();
 }
@@ -2377,33 +2766,24 @@ function confirmWishReset(){
   el.style.display=el.style.display==='none'?'block':'none';
 }
 
+let _wishSubmitting=false;
 async function submitWish(){
-  const mk=mKey(wishMonth);
-  const myWish=wishData[S.role]?.[mk]||{regular:[],priority:[],summer:[]};
-  let saveFailed=false;
-  if(sbConnected){
-    try{
-      await sbFetch('tc_wish?on_conflict=staff_id,month', {
-        method:'POST',
-        headers:{'Prefer':'resolution=merge-duplicates,return=minimal'},
-        body:JSON.stringify({staff_id:S.role, month:mk, regular:myWish.regular||[], priority:myWish.priority||[], summer:myWish.summer||[]})
-      });
-    } catch(e){
-      // summerカラムが未対応の環境でも通常/優先希望休の提出自体は壊さないようフォールバック
-      try{
-        await sbFetch('tc_wish?on_conflict=staff_id,month', {
-          method:'POST',
-          headers:{'Prefer':'resolution=merge-duplicates,return=minimal'},
-          body:JSON.stringify({staff_id:S.role, month:mk, regular:myWish.regular||[], priority:myWish.priority||[]})
-        });
-      } catch(e2){ console.log('wish save skipped'); saveFailed=true; }
-    }
-  }
+  if(_wishSubmitting)return;   // 送信中の連打を止める
+  const mk=mKey(wishMonth),tok0=S.token,role0=S.role;
+  const cur=wishData[role0]?.[mk]||{regular:[],priority:[],summer:[]};
+  const myWish={regular:[...(cur.regular||[])],priority:[...(cur.priority||[])],summer:[...(cur.summer||[])]};   // 送った内容の複製（送信中に選び足した日は含めない）
+  let saveFailed_=null;
+  _wishSubmitting=true;
+  try{
+    await api('pin_tc_save_wish',{p_session_token:tok0,p_month:mk,p_regular:myWish.regular,p_priority:myWish.priority,p_summer:myWish.summer});
+  }catch(e){saveFailed_=e;}finally{_wishSubmitting=false;}
+  if(S.token!==tok0||(saveFailed_&&saveFailed_.reason==='stale'))return;   // 別のログインに移った後は、画面にも記録にも触れない
   const msg=document.getElementById('wish-ok');
-  if(saveFailed){
+  if(saveFailed_){
     msg.style.color='#E24B4A';
-    msg.textContent='⚠️ 保存に失敗しました。もう一度お試しください';
+    msg.textContent='⚠️ 保存できませんでした：'+errText(saveFailed_);
   } else {
+    wishSaved[role0+'|'+mk]=wishSig(myWish);
     msg.style.color='#1D9E75';
     msg.textContent='✓ 提出しました（'+mk+'分）';
     setTimeout(()=>msg.textContent='',3000);
@@ -2427,28 +2807,14 @@ function openMyWishReset(){
 }
 
 async function doMyWishReset(mk){
-  if(!wishData[S.role])wishData[S.role]={};
-  wishData[S.role][mk]={regular:[],priority:[],summer:[]};
-  summerWishSel=[];
   document.getElementById('my-wish-reset-area').innerHTML='';
-  // Supabaseにも反映（夏休み希望もまとめてリセット）
-  if(sbConnected){
-    try{
-      await sbFetch('tc_wish?on_conflict=staff_id,month',{
-        method:'POST',
-        headers:{'Prefer':'resolution=merge-duplicates,return=minimal'},
-        body:JSON.stringify({staff_id:S.role,month:mk,regular:[],priority:[],summer:[]})
-      });
-    }catch(e){
-      try{
-        await sbFetch('tc_wish?on_conflict=staff_id,month',{
-          method:'POST',
-          headers:{'Prefer':'resolution=merge-duplicates,return=minimal'},
-          body:JSON.stringify({staff_id:S.role,month:mk,regular:[],priority:[]})
-        });
-      }catch(e2){}
-    }
-  }
+  try{
+    await api('pin_tc_save_wish',{p_session_token:S.token,p_month:mk,p_regular:[],p_priority:[],p_summer:[]});
+    if(!wishData[S.role])wishData[S.role]={};
+    wishData[S.role][mk]={regular:[],priority:[],summer:[]};
+    wishSaved[S.role+'|'+mk]=wishSig({});
+    summerWishSel=[];
+  }catch(e){tcBanner('リセットできませんでした：'+errText(e),'err');}
   renderWish();
 }
 
@@ -2465,7 +2831,7 @@ function renderWishView(){
   document.getElementById('wishview-month-label').textContent=m.getFullYear()+'年'+(m.getMonth()+1)+'月';
   const activeStaff=staff.filter(s=>!s.leave);
   const legend=document.getElementById('wishview-legend');
-  legend.innerHTML=activeStaff.map((s,i)=>`<div style="display:flex;align-items:center;gap:4px;"><div style="width:10px;height:10px;border-radius:50%;background:${WISH_COLORS[i%WISH_COLORS.length]};"></div><div style="font-size:11px;color:#1a1a1a;">${s.name}</div></div>`).join('')
+  legend.innerHTML=activeStaff.map((s,i)=>`<div style="display:flex;align-items:center;gap:4px;"><div style="width:10px;height:10px;border-radius:50%;background:${WISH_COLORS[i%WISH_COLORS.length]};"></div><div style="font-size:11px;color:#1a1a1a;">${esc(s.name)}</div></div>`).join('')
     +'<div style="width:100%;font-size:11px;color:#888;margin-top:4px;">● 通常希望休　★ 優先希望休　🌊 夏休み希望（先頭2日=公休希望／残り3日=夏休み希望）</div>';
   const daysInMonth=new Date(m.getFullYear(),m.getMonth()+1,0).getDate();
   const firstDow=new Date(m.getFullYear(),m.getMonth(),1).getDay();
@@ -2479,7 +2845,7 @@ function renderWishView(){
       const myWish=wishData[s.id]?.[mk];
       const isPri=myWish?.priority?.includes(d),isReg=myWish?.regular?.includes(d),isSum=myWish?.summer?.includes(d);
       if(isSum){
-        dots+=`<div style="width:10px;height:10px;border-radius:50%;background:${WISH_COLORS[i%WISH_COLORS.length]};border:2px solid #1D9E75;display:flex;align-items:center;justify-content:center;font-size:7px;" title="${s.name}（夏休み希望）">🌊</div>`;
+        dots+=`<div style="width:10px;height:10px;border-radius:50%;background:${WISH_COLORS[i%WISH_COLORS.length]};border:2px solid #1D9E75;display:flex;align-items:center;justify-content:center;font-size:7px;" title="${esc(s.name)}（夏休み希望）">🌊</div>`;
       } else if(isPri){
         dots+=`<div style="width:10px;height:10px;border-radius:50%;background:${WISH_COLORS[i%WISH_COLORS.length]};border:2px solid #F59E0B;display:flex;align-items:center;justify-content:center;font-size:6px;color:#fff;font-weight:bold;">★</div>`;
       } else if(isReg){
@@ -2502,7 +2868,7 @@ function renderWishView(){
     const sumBadges=sumDays.map((d,idx)=>`<span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:10px;background:${idx<2?'#FAEEDA':'#E1F5EE'};color:${idx<2?'#633806':'#04342C'};">🌊${d}日${idx<2?'(公休希望)':'(夏休み希望)'}</span>`).join('');
     statusHtml+=`<div style="display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:0.5px solid #e5e5e0;">
       <div style="width:10px;height:10px;border-radius:50%;background:${WISH_COLORS[i%WISH_COLORS.length]};flex-shrink:0;margin-top:4px;"></div>
-      <div style="flex:1;"><div style="font-size:13px;font-weight:500;color:#1a1a1a;margin-bottom:4px;">${s.name}　<span style="font-size:12px;color:#888;">${total}日${priCount>0?' (⭐'+priCount+'日)':''}${sumDays.length>0?' (🌊'+sumDays.length+'日)':''}</span></div>
+      <div style="flex:1;"><div style="font-size:13px;font-weight:500;color:#1a1a1a;margin-bottom:4px;">${esc(s.name)}　<span style="font-size:12px;color:#888;">${total}日${priCount>0?' (⭐'+priCount+'日)':''}${sumDays.length>0?' (🌊'+sumDays.length+'日)':''}</span></div>
       <div style="display:flex;flex-wrap:wrap;gap:4px;">${allDays.map(d=>`<span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:10px;background:${(myWish.priority||[]).includes(d)?'#FEF3C7':'#EBF4FD'};color:${(myWish.priority||[]).includes(d)?'#92400E':'#185FA5'};">${d}日${(myWish.priority||[]).includes(d)?'⭐':''}</span>`).join('')}${sumBadges}</div></div>
     </div>`;
   });
@@ -2522,7 +2888,7 @@ function exportWishPDF(){
   const legendHtml=activeStaff.map((s,si)=>`
     <span style="display:inline-flex;align-items:center;gap:5px;margin-right:14px;font-size:12px;">
       <span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${WISH_COLORS[si%WISH_COLORS.length]};"></span>
-      ${s.name}
+      ${esc(s.name)}
     </span>`).join('');
 
   // カレンダーセル
@@ -2549,12 +2915,12 @@ function exportWishPDF(){
         const color=WISH_COLORS[si%WISH_COLORS.length];
         if(isSum){
           // 夏休み希望：丸+緑枠+🌊
-          return `<span style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:${color};border:2px solid #1D9E75;font-size:9px;" title="${s.name}（夏休み希望）">🌊</span>`;
+          return `<span style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:${color};border:2px solid #1D9E75;font-size:9px;" title="${esc(s.name)}（夏休み希望）">🌊</span>`;
         } else if(isPri){
           // 優先：星形バッジ風（丸+太枠+★）
-          return `<span style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:${color};border:2px solid #F59E0B;font-size:8px;color:#fff;font-weight:bold;" title="${s.name}（優先）">★</span>`;
+          return `<span style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:${color};border:2px solid #F59E0B;font-size:8px;color:#fff;font-weight:bold;" title="${esc(s.name)}（優先）">★</span>`;
         } else {
-          return `<span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${color};" title="${s.name}"></span>`;
+          return `<span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${color};" title="${esc(s.name)}"></span>`;
         }
       }).join('');
       return `<td style="vertical-align:top;padding:6px 4px;background:${dayBg};min-height:60px;">
@@ -2578,7 +2944,7 @@ function exportWishPDF(){
       <td style="white-space:nowrap;">
         <span style="display:inline-flex;align-items:center;gap:6px;">
           <span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${WISH_COLORS[si%WISH_COLORS.length]};"></span>
-          ${s.name}
+          ${esc(s.name)}
         </span>
       </td>
       <td style="text-align:center;">${total}日</td>
@@ -2631,7 +2997,7 @@ function renderCfg(){
       <div class="staff-row-av${s.leave?' leave':''}">${initials}</div>
       <div style="flex:1;">
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
-          <span style="font-size:14px;font-weight:500;color:#1a1a1a;">${s.name}</span>
+          <span style="font-size:14px;font-weight:500;color:#1a1a1a;">${esc(s.name)}</span>
           ${effStaff(s,mKey(new Date())).isHourly?'<span style="font-size:10px;font-weight:600;padding:2px 7px;border-radius:10px;background:#EEEDFE;color:#534AB7;">アルバイト</span>':'<span style="font-size:10px;font-weight:600;padding:2px 7px;border-radius:10px;background:#EBF4FD;color:#185FA5;">月給制</span>'}
         </div>
         ${typeHistHtml(s,i)}
@@ -2647,22 +3013,29 @@ function renderCfg(){
             onchange="s=staff[${i}];s.defaultEnd=this.value;sbSaveStaff(s);" />
         </div>
         ${cfgPayField(s,i)}
+        ${s.isHourly?`<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
+          <span style="font-size:11px;color:#888;">公休上限</span>
+          <input type="number" min="0" max="31" value="${Object.prototype.hasOwnProperty.call(hourlyOffLimits,s.id)?hourlyOffLimits[s.id]:''}" placeholder="全体"
+            style="width:64px;padding:4px 8px;font-size:12px;font-family:'DM Mono',monospace;border:0.5px solid #AFA9EC;border-radius:6px;background:#EEEDFE;color:#26215C;text-align:right;"
+            onchange="setHourlyOffLimit('${s.id}',this.value)" />
+          <span style="font-size:11px;color:#888;">日/月（空欄＝全体の設定に従う）</span>
+        </div>`:''}
         <div style="display:flex;align-items:center;gap:6px;">
           <span style="font-size:11px;color:#888;">交通費</span>
           <input type="number" value="${s.transport||0}" style="width:90px;padding:4px 8px;font-size:12px;font-family:'DM Mono',monospace;border:0.5px solid #ccc;border-radius:6px;background:#eee;color:#1a1a1a;text-align:right;"
             onchange="staff[${i}].transport=parseInt(this.value)||0;sbSaveStaff(staff[${i}]);" />
           <span style="font-size:11px;color:#888;">円/月</span>
-          <select class="status-select st-${staffStatusOf(s)}" onchange="setStaffStatus(${i},this.value)" aria-label="${s.name}の状態">
+          <select class="status-select st-${staffStatusOf(s)}" onchange="setStaffStatus(${i},this.value)" aria-label="${esc(s.name)}の状態">
             <option value="active"${staffStatusOf(s)==='active'?' selected':''}>在職中</option>
             <option value="leave"${staffStatusOf(s)==='leave'?' selected':''}>休職中</option>
             <option value="retired"${staffStatusOf(s)==='retired'?' selected':''}>退職</option>
             <option value="debut"${staffStatusOf(s)==='debut'?' selected':''}>デビュー</option>
           </select>
-          <button class="pin-reset-btn" onclick="showPinReset(${i})">PIN変更</button>
+          <button class="pin-reset-btn" onclick="showPinReset(${i})">PIN再設定</button>
         </div>
         <div id="pin-reset-${i}" style="display:none;margin-top:8px;">
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-            <input type="password" id="new-pin-${i}" maxlength="4" placeholder="新PIN（4桁）"
+            <input type="password" inputmode="numeric" id="new-pin-${i}" maxlength="10" placeholder="仮PIN（4〜10桁）"
               style="width:100px;padding:5px 8px;font-size:13px;font-family:'DM Mono',monospace;border:0.5px solid #ccc;border-radius:6px;background:#eee;color:#1a1a1a;letter-spacing:4px;" />
             <button onclick="savePin(${i})" class="btn-sm" style="background:#2B7FD4;color:#fff;">保存</button>
             <button onclick="document.getElementById('pin-reset-${i}').style.display='none'" class="btn-sm" style="background:#eee;color:#888;border:0.5px solid #ddd;">キャンセル</button>
@@ -2673,7 +3046,7 @@ function renderCfg(){
     </div>`;
   }).join('');
   renderAddStaffForm();
-  updateLimitDisplay();
+  syncLimitOpts();
   updateNyDisplay();
   renderWishCfgDisplay();
   updateSbStatus();
@@ -2683,44 +3056,42 @@ function renderCfg(){
 function renderWishCfgDisplay(){
   const el=document.getElementById('wish-cfg-display');
   if(!el)return;
-  const stored=localStorage.getItem('tc_wish_settings');
-  if(stored){Object.assign(wishSettings,JSON.parse(stored));}
   // 初期値のセット（既に入力中の場合は上書きしない）
   const li=document.getElementById('wish-limit-input');
   const pi=document.getElementById('wish-priority-input');
   const di=document.getElementById('wish-deadline-input');
   if(li&&!li.value)li.value=wishSettings.limit||9;
-  if(pi&&pi.value==='')pi.value=wishSettings.priority||2;
+  if(pi&&pi.value==='')pi.value=wishPri();
   if(di&&!di.value)di.value=wishSettings.deadlineDay||25;
-  el.innerHTML=`現在：上限${wishSettings.limit||9}日 / ⭐上限${wishSettings.priority||2}日 / 毎月${wishSettings.deadlineDay||25}日まで`;
+  el.innerHTML=`現在：上限${wishSettings.limit||9}日 / ⭐上限${wishPri()}日 / 毎月${wishSettings.deadlineDay||25}日まで`;
 }
 
-function saveWishSettings(){
+async function saveWishSettings(){
   const l=parseInt(document.getElementById('wish-limit-input').value);
   const p=parseInt(document.getElementById('wish-priority-input').value);
   const d=parseInt(document.getElementById('wish-deadline-input').value);
-  if(l>0) wishSettings.limit=l;
-  if(p>=0) wishSettings.priority=p;
-  if(d>0&&d<=31) wishSettings.deadlineDay=d;
-  localStorage.setItem('tc_wish_settings',JSON.stringify(wishSettings));
-  // Supabaseにも保存（オーナーが設定した値を全端末に反映）
-  if(sbConnected){
-    sbFetch('tc_settings',{method:'POST',headers:{'Prefer':'resolution=merge-duplicates'},
-      body:JSON.stringify({key:'wish_settings',value:JSON.stringify(wishSettings)})
-    }).catch(()=>{});
-  }
-  // 説明文だけ更新（inputは上書きしない）
   const el=document.getElementById('wish-cfg-display');
-  if(el) el.innerHTML=`現在：上限${wishSettings.limit}日 / ⭐上限${wishSettings.priority}日 / 毎月${wishSettings.deadlineDay}日まで`+(sbConnected?' <span style="color:#1D9E75;">✓ クラウドに保存済み</span>':'');
+  const next=Object.assign({},wishSettings);
+  if(l>0) next.limit=l;
+  if(p>=0) next.priority=p;
+  if(d>0&&d<=31) next.deadlineDay=d;
+  try{
+    await api('pin_tc_owner_save_setting',{p_session_token:S.token,p_key:'wish_settings',p_value:JSON.stringify(next)});
+    Object.assign(wishSettings,next);
+    if(el) el.innerHTML=`現在：上限${wishSettings.limit}日 / ⭐上限${wishSettings.priority}日 / 毎月${wishSettings.deadlineDay}日まで <span style="color:#1D9E75;">✓ クラウドに保存済み</span>`;
+  }catch(e){
+    if(el) el.innerHTML=`<span style="color:#E24B4A;">⚠️ 保存できませんでした：${errText(e)}</span>`;
+  }
 }
 
 function renderAddStaffForm(){
+  newStaffType='monthly';   // フォームは月給制の表示で作り直すので、内部の区分も合わせる
   const area=document.getElementById('cfg-add-staff');
   area.innerHTML=`<div class="cfg-block" style="margin-top:1rem;">
     <div class="block-title">スタッフを追加</div>
     <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px;">
       <input class="fi" id="add-name" placeholder="名前" />
-      <input class="fi" id="add-pin" type="password" placeholder="PIN（4桁）" maxlength="4" />
+      <input class="fi" id="add-pin" type="password" inputmode="numeric" placeholder="仮PIN（4〜10桁・本人が初回ログイン時に変更）" maxlength="10" />
       <div style="display:flex;gap:8px;">
         <button onclick="setNewStaffType('monthly')" id="type-monthly-btn" style="flex:1;padding:9px;font-size:12px;font-weight:600;border-radius:8px;cursor:pointer;border:1.5px solid #B5D4F4;background:#EBF4FD;color:#185FA5;">月給制</button>
         <button onclick="setNewStaffType('hourly')" id="type-hourly-btn" style="flex:1;padding:9px;font-size:12px;font-weight:600;border-radius:8px;cursor:pointer;border:1.5px solid #e5e5e0;background:#eee;color:#888;">アルバイト</button>
@@ -2760,18 +3131,17 @@ async function addStaffLocal(){
   const pin=document.getElementById('add-pin').value.trim();
   const msg=document.getElementById('add-ok');
   if(!name){msg.style.color='#E24B4A';msg.textContent='名前を入力してください';return;}
-  if(pin.length!==4){msg.style.color='#E24B4A';msg.textContent='PINは4桁で入力してください';return;}
+  if(!/^[0-9]{4,10}$/.test(pin)){msg.style.color='#E24B4A';msg.textContent='仮PINは4〜10桁の数字で入力してください';return;}
   const isHourly=newStaffType==='hourly';
-  const newS={id:'s'+Date.now(),name,pin,leave:false,status:'active',isHourly,hourlyWage:parseInt(document.getElementById('add-wage')?.value)||1200,defaultStart:'10:00',defaultEnd:'19:30',transport:0};
-  const newSalary=parseInt(document.getElementById('add-salary')?.value)||210000;
-  staff.push(newS); salary[newS.id]=newSalary;
-  msg.style.color='#1D9E75';msg.textContent=`✓ ${name}を追加しました`;
-  if(sbConnected){
-    try{
-      const res=await sbFetch('tc_staff',{method:'POST',headers:{'Prefer':'return=representation'},body:JSON.stringify({name:newS.name,pin:newS.pin,leave:false,salary:newSalary,is_hourly:isHourly,hourly_wage:newS.hourlyWage,default_start:'10:00',default_end:'19:30',transport:0})});
-      if(res&&res[0])newS.id=res[0].id;
-    } catch(e){}
-  }
+  const fields={name,is_hourly:isHourly,default_start:'10:00',default_end:'19:30',transport:0};
+  if(isHourly)fields.hourly_wage=parseInt(document.getElementById('add-wage')?.value)||1200;
+  else fields.salary=parseInt(document.getElementById('add-salary')?.value)||210000;
+  msg.style.color='#888';msg.textContent='追加しています…';
+  try{
+    await api('pin_tc_owner_create_staff',{p_session_token:S.token,p_fields:fields,p_temp_pin:pin});
+    msg.style.color='#1D9E75';msg.textContent=`✓ ${name}を追加しました（本人が初回ログイン時にPINを変更します）`;
+    await loadOwner(S.attMonth||new Date());
+  }catch(e){msg.style.color='#E24B4A';msg.textContent='⚠️ 追加できませんでした：'+errText(e);return;}
   setTimeout(()=>renderCfg(),1000);
 }
 
@@ -2787,7 +3157,6 @@ function applyStaffStatusMap(map){
 // ===== 雇用形態の履歴（月単位・金額つき）2026-12-01 =====
 // staffTypeHist = {スタッフID:[{from:'YYYY-MM', type:'monthly'|'hourly', amount:月給 or 時給}]}
 // その月に当てはまる一番新しい行を使う。最初の行より前の月は、スタッフ本体の設定（区分・月給・時給）を使う。
-let staffTypeHist={};
 function histOf(id){return (staffTypeHist[id]||[]).slice().sort((a,b)=>a.from<b.from?-1:a.from>b.from?1:0);}
 function termAt(id,ym){let t=null;histOf(id).forEach(h=>{if(h.from<=ym)t=h;});return t;}
 function effStaff(s,ym){
@@ -2806,24 +3175,44 @@ function monthSalaryOf(id,ym){
   return salary[id]||0;
 }
 function ymLabel(ym){const [y,m]=ym.split('-');return y+'年'+parseInt(m)+'月';}
+// 雇用形態の履歴の保存（オーナー用の設定窓口。キー staff_type_history／JSON文字列）。成功なら true、失敗なら saveFailed の結果（文字列）
 async function sbSaveStaffTypeHist(){
-  if(!sbConnected)return;
-  await sbFetch('tc_settings',{method:'POST',headers:{'Prefer':'resolution=merge-duplicates'},body:JSON.stringify({key:'staff_type_history',value:JSON.stringify(staffTypeHist)})});
+  if(!S.token||S.role!=='owner')return false;
+  try{await api('pin_tc_owner_save_setting',{p_session_token:S.token,p_key:'staff_type_history',p_value:JSON.stringify(staffTypeHist)});return true;}
+  catch(e){return await saveFailed(e);}
 }
-function setMonthSalary(id,ym,val){
+// 変更→保存。保存できず、画面の取り直しもできなかった時（unsure）だけ、変更前の内容に戻す（取り直せた時はサーバーの内容がすでに入っている）
+async function changeTypeHist(mutate){
+  const prev=JSON.stringify(staffTypeHist);
+  mutate();
+  const r=await sbSaveStaffTypeHist();
+  if(r==='unsure'||r===false){try{staffTypeHist=JSON.parse(prev);}catch(e){}}
+  return r===true;
+}
+// サーバーから来た履歴を検査して取り込む（不正な行は捨てる）。画面のHTMLに入る値は 年月(YYYY-MM)・区分・数値だけに限る
+function sanitizeTypeHist(o){
+  const out={};
+  if(!o||typeof o!=='object'||Array.isArray(o))return out;
+  Object.keys(o).forEach(id=>{
+    if(!Array.isArray(o[id])||id.length>64)return;
+    const list=o[id].filter(h=>h&&typeof h==='object'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(h.from)&&(h.type==='monthly'||h.type==='hourly')
+      &&typeof h.amount==='number'&&isFinite(h.amount)&&h.amount>=0&&h.amount<=10000000).map(h=>Object.assign({},h));
+    if(list.length)out[id]=list;
+  });
+  return out;
+}async function setMonthSalary(id,ym,val){
   const v=parseInt(val)||0;
   const t=termAt(id,ym);
-  if(t&&t.from===ym){t.amount=v;sbSaveStaffTypeHist().catch(e=>console.error('save type history error:',e));}
+  if(t&&t.from===ym){await changeTypeHist(()=>{t.amount=v;});}
   else if(t||(staffTypeHist[id]||[]).length){
     // 履歴があるスタッフは、前の月の金額を変えないよう「この月から」の設定として分ける
     if(!confirm(ymLabel(ym)+'分から月給'+v.toLocaleString()+'円にします（'+ymLabel(ym)+'より前の月は変わりません）。よろしいですか？')){renderSalary();return;}
-    (staffTypeHist[id]=staffTypeHist[id]||[]).push({from:ym,type:'monthly',amount:v});
-    sbSaveStaffTypeHist().catch(e=>console.error('save type history error:',e));
+    await changeTypeHist(()=>{(staffTypeHist[id]=staffTypeHist[id]||[]).push({from:ym,type:'monthly',amount:v});});
   }
-  else{salary[id]=v;const st=staff.find(x=>x.id===id);if(st)sbSaveStaff(st);}
+  else{salary[id]=v;const st=staff.find(x=>x.id===id);if(st)await sbSaveStaff(st);}
   renderSalary();
 }
-function addTypeTerm(i){
+async function addTypeTerm(i){
   const s=staff[i];
   const from=document.getElementById('th-from-'+i)?.value||'';
   const type=document.getElementById('th-type-'+i)?.value||'monthly';
@@ -2833,18 +3222,13 @@ function addTypeTerm(i){
   if(amount<=0){if(msg){msg.style.color='#E24B4A';msg.textContent=(type==='hourly'?'時給':'月給')+'を入れてください';}return;}
   const label=ymLabel(from)+'分から「'+(type==='hourly'?'アルバイト・時給'+amount.toLocaleString()+'円':'月給制・月給'+amount.toLocaleString()+'円')+'」に切り替えます。\n'+ymLabel(from)+'以降の給与計算・Excel出力がこの設定で計算されます。よろしいですか？';
   if(!confirm(label))return;
-  const list=(staffTypeHist[s.id]||[]).filter(h=>h.from!==from); // 同じ月は上書き
-  list.push({from,type,amount});
-  staffTypeHist[s.id]=list;
-  sbSaveStaffTypeHist().catch(e=>console.error('save type history error:',e));
+  await changeTypeHist(()=>{const list=(staffTypeHist[s.id]||[]).filter(h=>h.from!==from); list.push({from,type,amount}); staffTypeHist[s.id]=list;}); // 同じ月は上書き
   renderCfg();
 }
-function delTypeTerm(i,from){
+async function delTypeTerm(i,from){
   const s=staff[i];
   if(!confirm(ymLabel(from)+'からの切り替えを取り消します。よろしいですか？'))return;
-  staffTypeHist[s.id]=(staffTypeHist[s.id]||[]).filter(h=>h.from!==from);
-  if(!staffTypeHist[s.id].length)delete staffTypeHist[s.id];
-  sbSaveStaffTypeHist().catch(e=>console.error('save type history error:',e));
+  await changeTypeHist(()=>{staffTypeHist[s.id]=(staffTypeHist[s.id]||[]).filter(h=>h.from!==from); if(!staffTypeHist[s.id].length)delete staffTypeHist[s.id];});
   renderCfg();
 }
 function typeHistHtml(s,i){
@@ -2856,7 +3240,7 @@ function typeHistHtml(s,i){
     const cur=termAt(s.id,nowYm)===h;
     const txt=h.type==='hourly'?('アルバイト・時給'+(h.amount||0).toLocaleString()+'円'):('月給制・月給'+(h.amount||0).toLocaleString()+'円');
     return `<div style="display:flex;align-items:center;gap:6px;font-size:12px;padding:3px 0;">
-      <span style="font-family:'DM Mono',monospace;width:86px;">${ymLabel(h.from)}〜</span>
+      <span style="font-family:'DM Mono',monospace;width:86px;">${esc(ymLabel(h.from))}〜</span>
       <span style="flex:1;${cur?'font-weight:600;':''}">${txt}${cur?' <span style="font-size:10px;color:#1D9E75;">（今月）</span>':''}</span>
       <button class="btn-sm" style="background:#eee;color:#A32D2D;border:0.5px solid #ddd;" onclick="delTypeTerm(${i},'${h.from}')">取消</button>
     </div>`;
@@ -2907,28 +3291,27 @@ function cfgPayField(s,i){
       <span style="font-size:11px;color:#888;">円/時</span>
     </div>`;
 }
-function updateTermAmount(i,from,val){
+async function updateTermAmount(i,from,val){
   const s=staff[i];
   const t=(staffTypeHist[s.id]||[]).find(h=>h.from===from);
   if(!t)return;
   const v=parseInt(val)||0;
   if(v<=0){renderCfg();return;}
-  t.amount=v;
-  sbSaveStaffTypeHist().catch(e=>console.error('save type history error:',e));
+  await changeTypeHist(()=>{t.amount=v;});
   renderCfg();
 }
 async function sbSaveStaffStatusMap(){
-  if(!sbConnected)return;
+  if(!S.token||S.role!=='owner')return false;
   const map={};
   staff.forEach(s=>{if(isHiddenStaff(s))map[s.id]=s.status;});
-  await sbFetch('tc_settings',{method:'POST',headers:{'Prefer':'resolution=merge-duplicates'},body:JSON.stringify({key:'staff_status',value:JSON.stringify(map)})});
+  try{await api('pin_tc_owner_save_setting',{p_session_token:S.token,p_key:'staff_status',p_value:JSON.stringify(map)});return true;}
+  catch(e){await saveFailed(e);return false;}
 }
-function setStaffStatus(idx,status){
+async function setStaffStatus(idx,status){
   const s=staff[idx];
   s.status=status;
   s.leave=status!=='active';
-  sbSaveStaff(s);
-  sbSaveStaffStatusMap().catch(e=>console.error('save staff status error:',e));
+  if(await sbSaveStaff(s))await sbSaveStaffStatusMap();
   renderCfg();
 }
 
@@ -2943,55 +3326,58 @@ async function savePin(idx){
   const input=document.getElementById('new-pin-'+idx);
   const msg=document.getElementById('pin-ok-'+idx);
   const newPin=input?.value||'';
-  if(newPin.length!==4){msg.style.color='#E24B4A';msg.textContent='4桁で入力してください';return;}
-  s.pin=newPin;
-  await sbSaveStaff(s);
-  msg.style.color='#1D9E75';
-  msg.textContent=sbConnected?'✓ 変更しました（クラウド保存済）':'✓ 変更しました';
-  setTimeout(()=>{if(document.getElementById('pin-reset-'+idx))document.getElementById('pin-reset-'+idx).style.display='none';},1500);
-}
-
-async function sbSaveStaff(s){
-  if(!sbConnected)return;
+  if(!/^[0-9]{4,10}$/.test(newPin)){msg.style.color='#E24B4A';msg.textContent='仮PINは4〜10桁の数字で入力してください';return;}
+  msg.style.color='#888';msg.textContent='設定しています…';
   try{
-    await sbFetch('tc_staff',{method:'POST',headers:{'Prefer':'resolution=merge-duplicates'},body:JSON.stringify({id:s.id,name:s.name,pin:s.pin,leave:s.leave||false,salary:salary[s.id]||210000,is_hourly:s.isHourly||false,hourly_wage:s.hourlyWage||1200,default_start:s.defaultStart||'10:00',default_end:s.defaultEnd||'19:30',transport:s.transport||0})});
-  } catch(e){console.error('save staff error:',e);}
+    await api('pin_admin_reset_assistant_pin',{p_session_token:S.token,p_staff_id:s.id,p_temp_pin:newPin});
+    msg.style.color='#1D9E75';msg.textContent='✓ 仮PINを設定しました（本人が次のログインで変更します）';
+    if(input)input.value='';
+  }catch(e){msg.style.color='#E24B4A';msg.textContent='⚠️ '+errText(e);return;}
+  setTimeout(()=>{if(document.getElementById('pin-reset-'+idx))document.getElementById('pin-reset-'+idx).style.display='none';},2500);
 }
 
-function changeOwnerPw(){
-  const nw=document.getElementById('new-owner-pw').value;
-  if(!nw){document.getElementById('pw-ok').style.color='#E24B4A';document.getElementById('pw-ok').textContent='入力してください';return;}
-  ownerPw=nw;
-  document.getElementById('new-owner-pw').value='';
-  document.getElementById('pw-ok').style.color='#1D9E75';
-  document.getElementById('pw-ok').textContent='✓ 変更しました';
-  if(sbConnected)sbFetch('tc_settings',{method:'POST',headers:{'Prefer':'resolution=merge-duplicates'},body:JSON.stringify({key:'owner_pw',value:ownerPw})}).catch(()=>{});
-  setTimeout(()=>document.getElementById('pw-ok').textContent='',2000);
+function ownerFieldsOf(s){
+  return {leave:!!s.leave,salary:Math.round(salary[s.id]!==undefined?salary[s.id]:210000),is_hourly:!!s.isHourly,
+          hourly_wage:Math.round(s.hourlyWage||1200),default_start:s.defaultStart||'10:00',default_end:s.defaultEnd||'19:30',transport:Math.round(s.transport||0)};
+}
+async function sbSaveStaff(s){
+  if(!S.token||!s)return false;
+  try{
+    if(S.role==='owner')await api('pin_tc_owner_save_staff',{p_session_token:S.token,p_staff_id:s.id,p_fields:ownerFieldsOf(s)});
+    else await api('pin_tc_set_my_transport',{p_session_token:S.token,p_transport:s.transport||0});
+    return true;
+  }catch(e){await saveFailed(e);return false;}
 }
 
-function updateSbStatus(){
-  const el=document.getElementById('sb-status-bar');
-  const dot=document.getElementById('sb-dot');
-  const text=document.getElementById('sb-status-text');
-  if(!el||!dot||!text)return;
-  const url=sbUrl||localStorage.getItem('tc_sb_url')||'';
-  const key=sbKey||localStorage.getItem('tc_sb_key')||'';
-  if(sbConnected){el.className='sb-status connected';dot.className='sb-dot on';text.textContent='Supabase 接続中（データはクラウドに保存されます）';}
-  else{el.className='sb-status disconnected';dot.className='sb-dot off';text.textContent='Supabase 未接続（ブラウザ内のみ）';}
-  const urlEl=document.getElementById('sb-url');
-  const keyEl=document.getElementById('sb-key');
-  if(urlEl&&url)urlEl.value=url;
-  if(keyEl&&key)keyEl.value=key;
+async function changeOwnerPw(){
+  const m=document.getElementById('pw-ok');
+  const old=document.getElementById('old-owner-pw').value,nw=document.getElementById('new-owner-pw').value;
+  m.style.color='#E24B4A';
+  if(!old||!nw){m.textContent='現在のパスワードと新しいパスワードを入力してください';return;}
+  if(nw.length<10){m.textContent='新しいパスワードは10文字以上にしてください';return;}
+  m.style.color='#888';m.textContent='変更しています…';
+  try{
+    await api('pin_admin_change_password',{p_session_token:S.token,p_old_password:old,p_new_password:nw});
+    document.getElementById('old-owner-pw').value='';document.getElementById('new-owner-pw').value='';
+    m.style.color='#1D9E75';m.textContent='✓ 変更しました（他の端末のログインは無効になります）';
+  }catch(e){
+    if(e&&e.reason==='stale')return;
+    if(e&&(e.reason==='timeout'||e.reason==='network')){credUnknown('オーナーのパスワード');return;}
+    m.style.color='#E24B4A';
+    m.textContent=(e.reason==='invalid_credentials')?'現在のパスワードが違います':errText(e);
+    return;
+  }
+  setTimeout(()=>m.textContent='',4000);
 }
 
 function renderResetStaffBtns(){
   const area=document.getElementById('reset-staff-btns');
   if(!area)return;
-  let selId=null;
+  let selId=null;window._resetStaffId=null;   // 見た目の未選択と内部の対象を一致させる
   function update(){
     area.innerHTML=staff.map(s=>{
       const isSel=selId===s.id;
-      return `<button onclick="selResetStaff('${s.id}')" style="padding:5px 12px;font-size:12px;font-weight:600;border-radius:20px;cursor:pointer;border:1.5px solid ${isSel?'#E24B4A':'#ddd'};background:${isSel?'#FCEBEB':'#eee'};color:${isSel?'#A32D2D':'#888'};">${s.name}</button>`;
+      return `<button onclick="selResetStaff('${s.id}')" style="padding:5px 12px;font-size:12px;font-weight:600;border-radius:20px;cursor:pointer;border:1.5px solid ${isSel?'#E24B4A':'#ddd'};background:${isSel?'#FCEBEB':'#eee'};color:${isSel?'#A32D2D':'#888'};">${esc(s.name)}</button>`;
     }).join('');
   }
   window.selResetStaff=function(id){selId=id;window._resetStaffId=id;update();};
@@ -3005,11 +3391,16 @@ async function confirmResetData(){
   if(!staffId){msg.style.color='#E24B4A';msg.textContent='スタッフを選択してください';return;}
   if(!monthVal){msg.style.color='#E24B4A';msg.textContent='対象月を選択してください';return;}
   msg.style.color='#888';msg.textContent='削除中...';
-  const r=getR(staffId);
-  const keys=Object.keys(r).filter(k=>k.startsWith(monthVal));
-  let count=0;
-  for(const key of keys){delete r[key];await sbDeleteRecord(staffId,key);count++;}
-  msg.style.color='#1D9E75';msg.textContent=`✓ ${count}件の記録を削除しました`;
+  try{
+    const count=await ownerDeleteMonth(staffId,monthVal);
+    msg.style.color='#1D9E75';msg.textContent=`✓ ${count}件の記録を削除しました`;
+  }catch(e){
+    if(e&&(e.reason==='stale'||e.reason==='session_invalid'))return;
+    msg.style.color='#E24B4A';
+    if(unknownResult(e)){dataUnsure=true;msg.textContent='削除できたか確認できません。対象の月を取り直して確認してください（それまで給与の表示と出力は止めています）';}
+    else msg.textContent='⚠️ 削除できませんでした：'+errText(e);
+    return;
+  }
   setTimeout(()=>msg.textContent='',3000);
 }
 
@@ -3041,6 +3432,8 @@ function wsSet(ws, c, r, val, isFormula){
 
 function exportExcel(){
   if(!window.XLSX){alert('XLSX未読込');return;}
+  if(!monthReady(S.salMonth)){alert('この月の勤怠をサーバーから取得できていないため、Excelは出力できません。通信を確認して、月を選び直してください。');return;}   // 未取得を「0件」として出力しない
+  if(stylists.length===0&&!confirm('スタイリスト一覧が空です。ST負担表の配分は0円になります。このまま出力しますか？'))return;
   const wb=XLSX.utils.book_new();
   const m=S.salMonth;
   const mk=mKey(m);
@@ -3063,13 +3456,7 @@ function exportExcel(){
 // アルバイトの1日分の給与（アルバイトシートの数式と同じ計算）
 function hourlyDayPay(v,s){
   const wage=s.hourlyWage||1200;
-  const [sh,sm]=(v.start||s.defaultStart||'10:00').split(':').map(Number);
-  const [eh,em]=(v.end||s.defaultEnd||'19:30').split(':').map(Number);
-  const bMin=v.break!==undefined?v.break:60;
-  const wMin=(eh*60+em)-(sh*60+sm)-bMin;
-  if(wMin<=0)return 0;
-  const h=Math.round(wMin/60*100)/100;
-  return Math.round(Math.min(h,8)*wage)+Math.round(Math.max(h-8,0)*wage*1.25);
+  return hourlyPayFromMin(wage,workMinutes(v.start||s.defaultStart,v.end||s.defaultEnd,v.break));   // 画面と同じ計算（分単位・1日1回の四捨五入）
 }
 
 // ===== 給与割シート =====
@@ -3375,16 +3762,12 @@ function buildHourlySheet(wb,s,m){
     if(wMin<=0){
       wsSet(ws,6,r,0); wsSet(ws,7,r,0); wsSet(ws,8,r,0); wsSet(ws,9,r,0);
     } else {
-      const workH=Math.round(wMin/60*100)/100;
-      const normalH=Math.min(workH,8);
-      const overH=Math.max(workH-8,0);
+      const workH=Math.round(wMin/60*100)/100;   // 表示用（計算は分単位）
       wsSet(ws,6,r,workH);
-      // 基本給=MIN(労働時間,8)*時給
-      wsSet(ws,7,r,`ROUND(MIN(${col(6)}${r},8)*${wage},0)`,true);
-      // 残業代=MAX(労働時間-8,0)*時給*1.25
-      wsSet(ws,8,r,`ROUND(MAX(${col(6)}${r}-8,0)*${wage}*1.25,0)`,true);
-      // 小計=基本給+残業代
-      wsSet(ws,9,r,`${col(7)}${r}+${col(8)}${r}`,true);
+      // 小計＝分単位で計算して1回だけ四捨五入（画面と同じ）。基本給＝8時間までの分を同じ方法で。残業代＝小計−基本給（合計が小計と必ず一致）
+      wsSet(ws,9,r,`ROUND((MIN(${wMin},480)+MAX(${wMin}-480,0)*1.25)*${wage}/60,0)`,true);
+      wsSet(ws,7,r,`ROUND(MIN(${wMin},480)*${wage}/60,0)`,true);
+      wsSet(ws,8,r,`${col(9)}${r}-${col(7)}${r}`,true);
     }
     r++;
   });
@@ -3403,42 +3786,30 @@ function buildHourlySheet(wb,s,m){
 // 初期化
 // =============================================
 window.addEventListener('load', async function(){
-  // 保存済みの公休上限設定を読み込む
-  const storedLimit=localStorage.getItem('tc_offLimit');
-  if(storedLimit!==null){offLimit=storedLimit==='null'?null:parseInt(storedLimit)||9;}
-
-  // 保存済みのSupabase設定を確認して自動接続（失敗時は埋め込みキーで自己修復）
-  const storedUrl=localStorage.getItem('tc_sb_url')||SB_URL;
-  const storedKey=localStorage.getItem('tc_sb_key')||SB_KEY;
-  const _tryConn=async(u,k)=>{try{const res=await fetch(u+'/rest/v1/tc_staff?select=id&limit=1',{headers:{'apikey':k,'Authorization':'Bearer '+k}});return res.ok;}catch(e){return false;}};
-  {
-    let u=storedUrl,k=storedKey,ok=await _tryConn(u,k);
-    if(!ok&&(u!==SB_URL||k!==SB_KEY)){
-      // 保存済みキーが無効 → 埋め込みキーで再試行し、成功したら古い設定を掃除
-      if(await _tryConn(SB_URL,SB_KEY)){u=SB_URL;k=SB_KEY;ok=true;localStorage.removeItem('tc_sb_url');localStorage.removeItem('tc_sb_key');}
-    }
-    sbUrl=u;sbKey=k;sbConnected=ok;
-    const dot=document.getElementById('sb-dot');
-    const bar=document.getElementById('sb-status-bar');
-    const txt=document.getElementById('sb-status-text');
-    if(ok){
-      if(dot)dot.className='sb-dot on';
-      if(bar)bar.className='sb-status connected';
-      if(txt)txt.textContent='Supabase 接続中（データはクラウドに保存されます）';
-      await loadFromSupabase();
-    }else{
-      if(dot)dot.className='sb-dot off';
-      if(bar)bar.className='sb-status disconnected';
-      if(txt)txt.textContent='⚠ Supabaseに接続できません（設定タブで再接続してください）';
-    }
+  // v3: 端末内に残った旧版の値（接続先・希望休設定・公休上限）は使わず消す。サーバーの値だけが正
+  try{['tc_sb_url','tc_sb_key','tc_wish_settings','tc_offLimit'].forEach(k=>localStorage.removeItem(k));}catch(e){}
+  if(cfgIsProd()){
+    document.body.innerHTML='<div style="padding:24px;font-size:15px;color:#A32D2D;line-height:1.8;">接続先の設定が正しくないため、起動しません。</div>';
+    return;
   }
-
-  // 希望休設定を読み込む
-  const storedWish=localStorage.getItem('tc_wish_settings');
-  if(storedWish){Object.assign(wishSettings,JSON.parse(storedWish));}
+  await loadPublicStaff();
 
   renderTop();
 });
+
+// iPad等：入力欄・ボタン以外の空白をタップしたら、キーボードを閉じる（スクロール操作では閉じない）
+(function(){let sx=0,sy=0,moved=false;
+  document.addEventListener('touchstart',function(e){const t=e.touches&&e.touches[0];if(t){sx=t.clientX;sy=t.clientY;}moved=false;},{passive:true});
+  document.addEventListener('touchmove',function(e){const t=e.touches&&e.touches[0];if(t&&(Math.abs(t.clientX-sx)>10||Math.abs(t.clientY-sy)>10))moved=true;},{passive:true});
+  document.addEventListener('touchend',function(e){
+    if(moved)return;
+    const a=document.activeElement;
+    if(!a||!(/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)||a.isContentEditable))return;
+    const t=e.target;
+    if(t&&t.closest&&t.closest('input,textarea,select,button,a,label,[onclick],[contenteditable="true"]'))return;
+    a.blur();
+  },{passive:true});
+})();
 </script>
 </body>
 </html>
